@@ -3,21 +3,53 @@ name = "whisper"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
-requires-python = ">=3.13"
+# Capped at <3.14: torch+xpu has no 3.14-compatible triton-xpu on Windows.
+# Matches the 3.13 pin already in .python-version.
+requires-python = ">=3.13,<3.14"
 dependencies = [
     "de-core-news-sm",
-    "mlx-audio[stt]>=0.4.6",
+    # MLX is Apple-silicon only; keep it off Windows/Linux resolutions.
+    "mlx-audio[stt]>=0.4.6; sys_platform == 'darwin'",
     "pyannote-audio>=4,<5",
     "python-pptx>=1.0.2",
     "pywhispercpp>=1.4.1",
     "sentencepiece>=0.2.0",
     "spacy>=3.8.11",
+    "torch>=2.9",
     "tqdm>=4.66.0",
     "transformers[torch]>=4.57.0,<6",
+    # Intel iGPU acceleration (Xe-LPG). OpenVINO is the fp16/int8 runtime;
+    # torch+xpu (see the index below) is the lower-effort comparison path.
+    "openvino>=2026.0; sys_platform == 'win32'",
+    "openvino-genai>=2026.0; sys_platform == 'win32'",
+    "optimum-intel[openvino]>=2.1.0; sys_platform == 'win32'",
 ]
+
+# torch+xpu ships only from Intel's index; PyPI torch is CPU-only on Windows.
+[[tool.uv.index]]
+name = "pytorch-xpu"
+url = "https://download.pytorch.org/whl/xpu"
+explicit = true
 
 [tool.uv.sources]
 de-core-news-sm = { url = "https://github.com/explosion/spacy-models/releases/download/de_core_news_sm-3.8.0/de_core_news_sm-3.8.0-py3-none-any.whl" }
+torch = [{ index = "pytorch-xpu", marker = "sys_platform == 'win32'" }]
+torchaudio = [{ index = "pytorch-xpu", marker = "sys_platform == 'win32'" }]
+
+[tool.uv]
+# This project only ever runs on the M4 Mac or this Windows box. Restricting
+# the resolution keeps uv from solving for Linux, which it cannot do here.
+environments = [
+    "sys_platform == 'darwin'",
+    "sys_platform == 'win32'",
+]
+# torch+xpu's published metadata carries an unconditional triton-xpu
+# requirement that only has Linux wheels. Confine it to Linux so the win32
+# and darwin splits stay solvable.
+override-dependencies = [
+    "triton-xpu; sys_platform == 'linux'",
+    "pytorch-triton-xpu; sys_platform == 'linux'",
+]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

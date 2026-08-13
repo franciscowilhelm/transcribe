@@ -19,6 +19,7 @@ WORKING_ON.md
 # Downloaded, private, or licensed audio/corpora and unfinished references
 input/
 groundtruth/
+tests/swiss-dial-samples/
 
 # Generated benchmark and transcription outputs
 benchmarks/*.json
