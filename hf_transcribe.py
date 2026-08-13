@@ -18,12 +18,26 @@ DEFAULT_MODEL = "Flurin17/whisper-large-v3-turbo-swiss-german"
 SAMPLE_RATE = 16_000
 
 
-def select_device(requested: str) -> tuple[str, torch.dtype]:
-    """Choose an available Transformers device and a suitable inference dtype."""
+def xpu_available() -> bool:
+    """Report whether an Intel GPU is usable through torch's XPU backend."""
+    return hasattr(torch, "xpu") and torch.xpu.is_available()
+
+
+def select_device(
+    requested: str, dtype: torch.dtype | None = None
+) -> tuple[str, torch.dtype]:
+    """Choose an available Transformers device and a suitable inference dtype.
+
+    Pass ``dtype`` to override the per-device default. Intel Xe-LPG iGPUs have
+    no bf16 support, so fp32 is the only way to run a bf16 checkpoint there
+    without a precision change; see mds/OPEN_POINTS.md section B.
+    """
     requested = requested.lower()
     if requested == "auto":
         if torch.cuda.is_available():
             requested = "cuda"
+        elif xpu_available():
+            requested = "xpu"
         elif torch.backends.mps.is_available():
             requested = "mps"
         else:
@@ -31,12 +45,15 @@ def select_device(requested: str) -> tuple[str, torch.dtype]:
 
     if requested == "cuda" and not torch.cuda.is_available():
         raise ValueError("CUDA was requested, but no CUDA device is available")
+    if requested == "xpu" and not xpu_available():
+        raise ValueError("XPU was requested, but no Intel GPU is available")
     if requested == "mps" and not torch.backends.mps.is_available():
         raise ValueError("MPS was requested, but Apple Metal acceleration is unavailable")
-    if requested not in {"cpu", "cuda", "mps"}:
-        raise ValueError("device must be one of: auto, cpu, cuda, mps")
+    if requested not in {"cpu", "cuda", "mps", "xpu"}:
+        raise ValueError("device must be one of: auto, cpu, cuda, mps, xpu")
 
-    dtype = torch.float16 if requested in {"cuda", "mps"} else torch.float32
+    if dtype is None:
+        dtype = torch.float16 if requested in {"cuda", "mps", "xpu"} else torch.float32
     return requested, dtype
 
 
@@ -115,7 +132,9 @@ def main() -> None:
     )
     parser.add_argument("input_file", help="Audio/video file supported by FFmpeg")
     parser.add_argument("--model", default=DEFAULT_MODEL, help="Hugging Face model ID")
-    parser.add_argument("--device", default="auto", choices=["auto", "cpu", "cuda", "mps"])
+    parser.add_argument(
+        "--device", default="auto", choices=["auto", "cpu", "cuda", "mps", "xpu"]
+    )
     parser.add_argument("--chunk-seconds", type=float, default=30.0)
     parser.add_argument("-o", "--output", help="Output text file")
     args = parser.parse_args()
