@@ -27,11 +27,18 @@ import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+import xpu_runtime  # noqa: F401  - must precede torch; see its docstring
 import torch
-from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
+from transformers import AutoProcessor
 
 from benchmark_swissdial import edit_distance, normalized_words
-from hf_transcribe import SAMPLE_RATE, decode_audio, select_device, transcribe_chunks
+from hf_transcribe import (
+    SAMPLE_RATE,
+    decode_audio,
+    load_speech_model,
+    select_device,
+    transcribe_chunks,
+)
 
 FLIX_MODEL = "Flix-AI/flix-swissgerman-full"
 
@@ -115,10 +122,7 @@ def run_configuration(
 
     started = time.perf_counter()
     processor = AutoProcessor.from_pretrained(model_id)
-    model = AutoModelForSpeechSeq2Seq.from_pretrained(
-        model_id, dtype=dtype, low_cpu_mem_usage=True, use_safetensors=True
-    ).to(device)
-    model.eval()
+    model = load_speech_model(model_id, device, dtype)
     load_seconds = time.perf_counter() - started
     print(f"  loaded in {load_seconds:.1f}s", flush=True)
 

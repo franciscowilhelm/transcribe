@@ -5,10 +5,37 @@ Apple M4 with MLX/Metal. It is being brought to a Windows box with an Intel
 Core Ultra 7 255U (Arrow Lake-U / Meteor Lake silicon, Xe-LPG iGPU, 4 Xe-cores
 / 64 EUs, no XMX matrix units, ~120 GB/s LPDDR5X shared with the CPU).
 
-Target workload: ~30 h of Swiss German interview audio, in ~1 h sessions
-spread over weeks or months, using `Flix-AI/flix-swissgerman-full` only.
+Target workload: ~30 h of interview audio, in ~1 h sessions spread over weeks
+or months, using `Flix-AI/flix-swissgerman-full` only.
 **Fidelity is the priority; throughput is not.** The one hard constraint is
 that the machine must stay usable while a transcription runs.
+
+**Corpus language is not yet settled.** It is undecided whether the recordings
+will contain Swiss German dialect at all, or only Standard German spoken with
+a Swiss accent. This materially affects how the model should be evaluated — a
+Swiss-German fine-tune is doing dialect-to-Standard-German normalization in
+the first case and ordinary German ASR in the second — and it affects whether
+Flix remains the right choice. Revisit once the first real interviews exist.
+
+---
+
+## Status
+
+**Decided:** `xpu-fp32` is the default. It was the fastest configuration
+measured (5.66 s per 30 s window, ~11 min per hour of audio), it keeps the CPU
+free, and it avoids the fp16 precision question against a bf16 checkpoint
+entirely. `select_device()` therefore defaults XPU to fp32 rather than fp16.
+
+**Decided:** persistent GPU kernel caching is enabled (`xpu_runtime.py`),
+trading a few GB of disk for eliminating the per-process kernel compilation
+cost. See D3.
+
+**Deferred to the first ground-truthed interview (5–10 min with a reference
+transcript):** everything in sections A and B below, plus D4 and D5. None of
+it can be resolved on read-sentence clips of 2–6 s. That single recording is
+the gate for: the 30 s boundary damage (A1), whether beam search helps (A2),
+whether fp16 diverges under long-form decoding (B1), and what WER means once a
+text normalizer exists (D4).
 
 ---
 
@@ -229,10 +256,56 @@ The first inference on XPU pays one-off SYCL/oneDNN kernel compilation:
 **1524 s for fp32** and 325 s for fp16 — 25 minutes before the first fp32
 transcript appeared. Steady state afterwards is 5–7 s per window.
 
-This is a per-process cost unless the persistent compiler cache is enabled.
-Investigate `SYCL_CACHE_PERSISTENT=1` and Intel's `neo_compiler_cache` so the
-cost is paid once per machine rather than once per run. Until then, a run's
-wall clock is badly misleading and short runs are dominated by compilation.
+**Addressed.** `xpu_runtime.py` sets `SYCL_CACHE_PERSISTENT` /
+`SYCL_CACHE_DIR` and Intel's `NEO_CACHE_PERSISTENT` / `NEO_CACHE_DIR` /
+`NEO_CACHE_MAX_SIZE` (4 GB) before torch loads, moving the cost to once per
+machine. The cache lives in `~/.cache/intel-gpu-kernels`; override with
+`TRANSCRIBE_GPU_CACHE_DIR`.
+
+The module must be imported **before** `torch`, since the SYCL runtime and
+Level Zero driver read these variables at initialisation. Entry points that
+import torch without importing `xpu_runtime` first will silently pay the full
+compilation cost — currently wired into `hf_transcribe.py` and
+`fidelity_check.py` only. `transcribe.py` and `translate.py` still need it.
+
+Measured, same 3 clips, `xpu-fp32`:
+
+| run | first window | steady windows | cache |
+|---|---|---|---|
+| cold | 1112.4 s | 4.6 s, 5.8 s | 0 → 1225.6 MB |
+| warm | 12.0 s | 4.5 s, 6.5 s | 1225.6 MB, unchanged |
+
+A 93× reduction on the first window, for 1.2 GB on disk — less than the "few
+GB" budgeted. The cache did not grow on the second run, confirming reuse.
+
+Note this also means a run's wall clock is misleading on a cold cache, and
+short runs are dominated by compilation.
+
+### D6. Peak memory — the staging copy, not the compiler
+
+Loading the model, not compiling kernels, dominates peak memory. The warm run
+peaked as high as the cold one, which ruled out the compiler as the cause.
+
+Isolated load measurements for whisper-large-v3 at fp32 on XPU:
+
+| strategy | peak process | outcome |
+|---|---|---|
+| `from_pretrained(dtype=fp32).to("xpu")` | 12.48 GB | works |
+| `from_pretrained(device_map="xpu")` | — | **fails** |
+| load bf16 → `.to("xpu")` → `.float()` | **7.21 GB** | works |
+
+Asking for fp32 up front upcasts on the CPU, so a full-width CPU copy and the
+device copy are live simultaneously. Staging in the checkpoint's native bf16
+and widening on the device avoids that; bf16 widens to fp32 exactly, so the
+result is bit-identical (verified: transcripts unchanged).
+
+`device_map="xpu"` — the idiomatic fix — fails on this iGPU with an XPU OOM
+while attempting a single 5.75 GiB allocation, despite 16.17 GiB free. That is
+a Level Zero per-allocation ceiling, not a capacity problem.
+
+Implemented as `load_speech_model()` in `hf_transcribe.py`. End-to-end effect
+on a 3-clip run: peak process memory 15.62 → 9.94 GB, lowest free RAM
+2.76 → 8.22 GB.
 
 ### D4. Ground-truth WER needs a text normalizer before it means anything
 

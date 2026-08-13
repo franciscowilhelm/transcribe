@@ -9,6 +9,7 @@ import sys
 import time
 from pathlib import Path
 
+import xpu_runtime  # noqa: F401  - must precede torch; see its docstring
 import numpy as np
 import torch
 from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
@@ -28,9 +29,13 @@ def select_device(
 ) -> tuple[str, torch.dtype]:
     """Choose an available Transformers device and a suitable inference dtype.
 
-    Pass ``dtype`` to override the per-device default. Intel Xe-LPG iGPUs have
-    no bf16 support, so fp32 is the only way to run a bf16 checkpoint there
-    without a precision change; see mds/OPEN_POINTS.md section B.
+    Pass ``dtype`` to override the per-device default.
+
+    XPU defaults to fp32, unlike CUDA and MPS. Xe-LPG has no bf16 support and
+    no XMX matrix units, so fp16 buys no matmul throughput there; measured, it
+    was both slower than fp32 (7.07 vs 5.66 s per 30 s window) and the only
+    configuration carrying a precision risk against the bf16 checkpoint. See
+    mds/OPEN_POINTS.md sections B and D2.
     """
     requested = requested.lower()
     if requested == "auto":
@@ -53,8 +58,35 @@ def select_device(
         raise ValueError("device must be one of: auto, cpu, cuda, mps, xpu")
 
     if dtype is None:
-        dtype = torch.float16 if requested in {"cuda", "mps", "xpu"} else torch.float32
+        dtype = torch.float16 if requested in {"cuda", "mps"} else torch.float32
     return requested, dtype
+
+
+def load_speech_model(model_id: str, device: str, dtype: torch.dtype):
+    """Load a Whisper checkpoint onto ``device`` at ``dtype``.
+
+    Any widening happens on the device, not on the CPU. Asking
+    ``from_pretrained`` for fp32 directly materialises a full-width copy in
+    CPU memory before the transfer, so both copies are live at once; for
+    whisper-large-v3 that measured 12.48 GB of peak process memory against
+    7.21 GB when staging in the checkpoint's own bf16 and casting afterwards.
+    The result is identical either way — bf16 widens to fp32 exactly.
+
+    ``device_map`` would be the idiomatic alternative but fails on this iGPU:
+    it attempts a single 5.75 GiB allocation, which exceeds the Level Zero
+    per-allocation limit even with 16.17 GiB free.
+    """
+    model = AutoModelForSpeechSeq2Seq.from_pretrained(
+        model_id, dtype="auto", low_cpu_mem_usage=True, use_safetensors=True
+    ).to(device)
+    if model.dtype != dtype:
+        model = model.to(dtype)
+        if device == "xpu":
+            torch.xpu.empty_cache()
+        elif device == "cuda":
+            torch.cuda.empty_cache()
+    model.eval()
+    return model
 
 
 def decode_audio(path: Path) -> np.ndarray:
@@ -157,13 +189,7 @@ def main() -> None:
     print(f"Loading {args.model} on {device} ({dtype})...")
     started = time.perf_counter()
     processor = AutoProcessor.from_pretrained(args.model)
-    model = AutoModelForSpeechSeq2Seq.from_pretrained(
-        args.model,
-        dtype=dtype,
-        low_cpu_mem_usage=True,
-        use_safetensors=True,
-    ).to(device)
-    model.eval()
+    model = load_speech_model(args.model, device, dtype)
 
     try:
         audio = decode_audio(input_path)
