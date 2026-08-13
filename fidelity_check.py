@@ -19,8 +19,12 @@ from __future__ import annotations
 import argparse
 import gc
 import json
+import os
+import subprocess
+import sys
+import tempfile
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import torch
@@ -139,6 +143,51 @@ def run_configuration(
     return result
 
 
+def run_configuration_isolated(
+    label: str,
+    model_id: str,
+    inputs: list[Path],
+    limit: int | None,
+    chunk_seconds: float,
+) -> ConfigResult:
+    """Run one configuration in a fresh process.
+
+    PyTorch's CPU allocator caches freed blocks rather than returning them to
+    the OS, so loading several fp32 copies of a 1.55 B model in one process
+    stacks ~6 GB per configuration and distorts the timings of whichever runs
+    last. A separate process per configuration makes teardown unconditional.
+    """
+    handle, path = tempfile.mkstemp(suffix=".json", prefix="fidelity-")
+    os.close(handle)
+    result_path = Path(path)
+    command = [
+        sys.executable,
+        str(Path(__file__).resolve()),
+        *[str(entry) for entry in inputs],
+        "--worker", label,
+        "--worker-output", str(result_path),
+        "--model", model_id,
+        "--chunk-seconds", str(chunk_seconds),
+    ]
+    if limit:
+        command += ["--limit", str(limit)]
+
+    try:
+        completed = subprocess.run(command, check=False)
+        if completed.returncode != 0 or not result_path.stat().st_size:
+            device, dtype = CONFIGURATIONS[label]
+            return ConfigResult(
+                label, device, str(dtype), 0.0,
+                error=f"worker exited with code {completed.returncode}",
+            )
+        payload = json.loads(result_path.read_text(encoding="utf-8"))
+    finally:
+        result_path.unlink(missing_ok=True)
+
+    clips = [ClipResult(**clip) for clip in payload.pop("clips", [])]
+    return ConfigResult(clips=clips, **payload)
+
+
 def collect_clips(inputs: list[Path], limit: int | None) -> list[tuple[str, Path]]:
     clips: list[tuple[str, Path]] = []
     for entry in inputs:
@@ -176,16 +225,26 @@ def report(results: list[ConfigResult], references: dict[str, str]) -> None:
     print("\n" + "=" * 78)
     print("SPEED")
     print("=" * 78)
-    print(f"{'config':<14}{'audio':>9}{'transcribe':>12}{'RTF':>8}{'xRT':>8}{'load':>8}")
+    print(
+        "Whisper pads every input to a full 30 s window, so per-window cost is the\n"
+        "comparable figure. Short clips make raw RTF look far worse than it is on\n"
+        "real audio. The first window also pays one-off GPU kernel compilation.\n"
+    )
+    print(
+        f"{'config':<14}{'load':>8}{'1st window':>12}{'steady/win':>12}"
+        f"{'RTF':>8}{'xRT':>7}{'per 1h':>9}"
+    )
     for result in results:
         if not result.clips:
-            print(f"{result.label:<14}{'-':>9}{'(skipped or failed)':>28}")
+            print(f"{result.label:<14}{'(skipped or failed)':>28}")
             continue
-        rtf = result.realtime_factor
+        first = result.clips[0].elapsed
+        rest = [clip.elapsed for clip in result.clips[1:]]
+        steady = sum(rest) / len(rest) if rest else first
+        rtf = steady / 30.0
         print(
-            f"{result.label:<14}{result.audio_seconds:>8.1f}s"
-            f"{result.transcribe_seconds:>11.1f}s"
-            f"{rtf:>8.3f}{1 / rtf:>7.1f}x{result.load_seconds:>7.1f}s"
+            f"{result.label:<14}{result.load_seconds:>7.1f}s{first:>11.1f}s"
+            f"{steady:>11.2f}s{rtf:>8.3f}{1 / rtf:>6.1f}x{60 * rtf:>8.1f}m"
         )
 
     if reference_text:
@@ -258,11 +317,32 @@ def main() -> None:
         help="Directory of <clip-stem>.txt ground-truth transcripts",
     )
     parser.add_argument("--output", type=Path, default=Path("benchmarks/fidelity.json"))
+    parser.add_argument(
+        "--in-process",
+        action="store_true",
+        help="Run every config in this process (leaks allocator memory between configs)",
+    )
+    parser.add_argument("--worker", choices=list(CONFIGURATIONS), help=argparse.SUPPRESS)
+    parser.add_argument("--worker-output", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
 
     clips = collect_clips(args.inputs, args.limit)
     if not clips:
         parser.error("no audio files found in the given inputs")
+
+    if args.worker:
+        result = run_configuration(
+            args.worker,
+            *CONFIGURATIONS[args.worker],
+            args.model,
+            clips,
+            args.chunk_seconds,
+        )
+        args.worker_output.write_text(
+            json.dumps(asdict(result), ensure_ascii=False), encoding="utf-8"
+        )
+        return
+
     references = load_references(args.reference_dir, clips)
 
     total_audio = 0.0
@@ -274,12 +354,20 @@ def main() -> None:
     if references:
         print(f"ground truth for {len(references)}/{len(clips)} clips")
 
-    results = [
-        run_configuration(
-            label, *CONFIGURATIONS[label], args.model, clips, args.chunk_seconds
-        )
-        for label in args.configs
-    ]
+    if args.in_process:
+        results = [
+            run_configuration(
+                label, *CONFIGURATIONS[label], args.model, clips, args.chunk_seconds
+            )
+            for label in args.configs
+        ]
+    else:
+        results = [
+            run_configuration_isolated(
+                label, args.model, args.inputs, args.limit, args.chunk_seconds
+            )
+            for label in args.configs
+        ]
     report(results, references)
 
     args.output.parent.mkdir(parents=True, exist_ok=True)

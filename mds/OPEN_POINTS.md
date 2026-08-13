@@ -103,6 +103,31 @@ right answer.
 
 Evaluate it alongside fp16 rather than assuming fp16 is the target.
 
+### B1c. Pilot result — fp16 shows no divergence (provisional)
+
+12 SwissDial clips, `benchmarks/fidelity-swissdial-pilot.json`:
+
+| config | drift from cpu-fp32 | identical clips |
+|---|---|---|
+| xpu-fp32 | 0 edits / 130 words | 12/12 |
+| xpu-fp16 | 0 edits / 130 words | 12/12 |
+
+Both iGPU configurations reproduced the CPU fp32 transcript **word for word**.
+The feared fp16 overflow did not materialise.
+
+Treat as provisional, for three reasons:
+
+1. Greedy decoding is discrete. Small numeric perturbations frequently fail to
+   flip an argmax, so identical output demonstrates the absence of gross
+   breakage rather than numeric equivalence. Beam search (A2) may be more
+   sensitive.
+2. The clips are 2–6 s of read speech. Nothing crosses a 30 s boundary and
+   there is no long-form decoding, so errors have no opportunity to compound
+   across windows as they would over 120 windows of a 1 h interview.
+3. n = 12.
+
+Re-confirm on real interview audio before this is closed.
+
 ### B1b. Measurement plan
 
 Transcribe real interview audio on **CPU fp32**, treat that as the reference,
@@ -177,8 +202,60 @@ should be treated as directional.
 For numeric-precision work, prefer divergence against a same-model fp32
 reference on real audio, as described in B1.
 
-### D2. Performance figures are estimates, not measurements
+### D2. First measurements — the estimates were pessimistic and mis-ordered
 
-All RTF numbers discussed so far are derived from bandwidth and FLOP
-arithmetic. No published whisper-large-v3 benchmarks were found for Xe-LPG
-specifically. Replace with measurements when available.
+Measured on 12 SwissDial clips, per padded 30 s window:
+
+| config | steady/window | RTF | vs realtime | est. per 1 h | 1st window |
+|---|---|---|---|---|---|
+| cpu-fp32 | 12.42 s | 0.414 | 2.4× | ~25 min | 10.5 s |
+| xpu-fp32 | 5.66 s | 0.189 | 5.3× | ~11 min | **1524 s** |
+| xpu-fp16 | 7.07 s | 0.236 | 4.2× | ~14 min | **325 s** |
+
+Two things the bandwidth model got wrong:
+
+- Every configuration is **faster** than predicted (fp16 was estimated at RTF
+  0.33 and fp32 at ~0.6).
+- **fp32 beat fp16**, which the model says should be impossible — fp32 moves
+  twice the weight bytes per token. Xe-LPG has no XMX, so fp16 buys no matmul
+  throughput and may only add conversion overhead; oneDNN kernel selection
+  probably differs too. The fp16 run also executed last in a single process
+  holding ~15 GB, so memory pressure is a confound. Re-measure with the
+  process isolation now in `fidelity_check.py` before trusting the ordering.
+
+### D3. First-window GPU kernel compilation is severe and cacheable
+
+The first inference on XPU pays one-off SYCL/oneDNN kernel compilation:
+**1524 s for fp32** and 325 s for fp16 — 25 minutes before the first fp32
+transcript appeared. Steady state afterwards is 5–7 s per window.
+
+This is a per-process cost unless the persistent compiler cache is enabled.
+Investigate `SYCL_CACHE_PERSISTENT=1` and Intel's `neo_compiler_cache` so the
+cost is paid once per machine rather than once per run. Until then, a run's
+wall clock is badly misleading and short runs are dominated by compilation.
+
+### D4. Ground-truth WER needs a text normalizer before it means anything
+
+The pilot reports 25.19 % WER against `transcripts_high_german`, identical
+across all three configurations. Inspection shows the figure mixes three very
+different things:
+
+- **Normalization artifacts, not errors.** `achtzig` → `80`. The model emits
+  digits; the reference spells numbers out. Every such case is scored as an
+  error.
+- **Harmless paraphrase.** `welche` → `die`.
+- **Genuine recognition failures.** `mehr Geduld haben` → `mega toll sein`;
+  `die besten Kuchen` → `Bistro-Küchen`.
+
+Add number/punctuation normalization before quoting any WER figure.
+
+Also visible: strong dialect variance. The Bern (`be_*`) clips were near
+perfect while several Aargau (`ag_*`) clips degraded badly. The manifest has
+dialect labels, so WER should be reported per dialect — that is far more
+actionable than a single pooled number.
+
+### D5. SwissDial clips are read sentences, not interview speech
+
+The corpus is read prompts. Spontaneous interview speech has disfluencies,
+overlap, varied distance from the microphone and background noise. Use it for
+regression checks, not for predicting interview accuracy.
