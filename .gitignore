@@ -1,0 +1,40 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# OS/editor files
+.DS_Store
+
+# Virtual environments
+.venv
+.pytest_cache/
+
+# Local task notes
+WORKING_ON.md
+
+# Downloaded, private, or licensed audio/corpora and unfinished references
+input/
+groundtruth/
+
+# Generated benchmark and transcription outputs
+benchmarks/*.json
+temp/
+transcriptions/
+*_transcript*.txt
+*_transcript*.srt
+*_transcript*.vtt
+*_transcript*.json
+
+# Local model/checkpoint exports (Hugging Face's global cache is outside this repo)
+models/
+checkpoints/
+*.safetensors
+*.gguf
+*.onnx
+*.ckpt
+*.pt
+*.pth

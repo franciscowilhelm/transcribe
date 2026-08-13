@@ -1,0 +1,28 @@
+[project]
+name = "whisper"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "de-core-news-sm",
+    "mlx-audio[stt]>=0.4.6",
+    "pyannote-audio>=4,<5",
+    "python-pptx>=1.0.2",
+    "pywhispercpp>=1.4.1",
+    "sentencepiece>=0.2.0",
+    "spacy>=3.8.11",
+    "tqdm>=4.66.0",
+    "transformers[torch]>=4.57.0,<6",
+]
+
+[tool.uv.sources]
+de-core-news-sm = { url = "https://github.com/explosion/spacy-models/releases/download/de_core_news_sm-3.8.0/de_core_news_sm-3.8.0-py3-none-any.whl" }
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+]
