@@ -1,6 +1,6 @@
 import pytest
 
-from diarized_transcribe import (
+from diarization import (
     Interval,
     Turn,
     Word,
@@ -8,12 +8,13 @@ from diarized_transcribe import (
     canonicalize_speakers,
     choose_diarization_device,
     format_timestamp,
-    granite_timestamped_words,
-    hf_tokens_to_words,
     merge_turns,
     parse_speaker_names,
     render_srt,
+    render_vtt,
 )
+from granite_engine import granite_timestamped_words
+from hf_transcribe import tokens_to_words
 
 
 def test_canonicalize_speakers_orders_labels_by_first_appearance():
@@ -65,7 +66,9 @@ def test_assign_speakers_uses_overlap_nearest_fallback_and_overlap_metadata():
     assert words[1].overlap is True
     assert words[1].alternate_speakers == ["SPEAKER_01"]
     assert words[2].speaker == "SPEAKER_01"
-    assert words[3].speaker == "UNKNOWN"
+    # Outside every turn: takes the nearest labelled word's speaker.
+    assert words[3].speaker == "SPEAKER_01"
+    assert words[3].inferred_speaker is True
 
 
 def test_assign_speakers_breaks_equidistant_nearest_interval_ties():
@@ -103,7 +106,7 @@ def test_granite_timestamped_words_parses_centiseconds_and_chunk_offset():
         "Grüezi [T:35] mitenand [T:82]", chunk_offset=240.0, chunk_end=241.0
     )
 
-    assert [(word.text, word.start, word.end) for word in words] == [
+    assert words == [
         ("Grüezi", 240.0, 240.35),
         ("mitenand", 240.35, 240.82),
     ]
@@ -117,12 +120,12 @@ class FakeTokenizer:
         return "".join(self.pieces[token_id] for token_id in token_ids)
 
 
-def test_hf_tokens_to_words_groups_bpe_tokens_and_offsets_timestamps():
-    words = hf_tokens_to_words(
+def test_tokens_to_words_groups_bpe_tokens_and_offsets_timestamps():
+    words = tokens_to_words(
         FakeTokenizer(), [99, 1, 2, 3, 4], [0.0, 0.2, 0.5, 0.8, 1.0], 30.0, 32.0
     )
 
-    assert [(word.text, word.start, word.end) for word in words] == [
+    assert words == [
         ("Hallo,", 30.2, 30.8),
         ("Welt!", 30.8, 32.0),
     ]
@@ -151,6 +154,45 @@ def test_parse_speaker_names():
         parse_speaker_names(["Anna"])
 
 
+def test_render_vtt_uses_voice_tags():
+    words = [Word(0, "Hoi.", 0.0, 0.5, "SPEAKER_01")]
+    turn = Turn(0, 0.0, 0.5, "SPEAKER_01", None, "Hoi.", [0], False)
 
-def test_explicit_mps_diarization_device_is_preserved():
+    assert render_vtt([turn], words) == (
+        "WEBVTT\n\n00:00:00.000 --> 00:00:00.500\n<v SPEAKER_01>Hoi.\n"
+    )
+
+
+def test_diarization_device_maps_transcribe_devices():
     assert choose_diarization_device("mps") == "mps"
+    assert choose_diarization_device("metal") == "mps"
+    assert choose_diarization_device("cpu") == "cpu"
+
+
+def test_assign_speakers_ignores_trailing_pause_before_a_reply():
+    # "starten?" is aligned at 63.10 but its end runs to the next word at 64.64,
+    # across the pause into the other speaker's turn.
+    words = [Word(0, "starten?", 63.10, 64.64), Word(1, "Nein,", 64.64, 65.0)]
+    exclusive = [Interval(61.0, 63.3, "SPEAKER_00"), Interval(64.24, 64.8, "SPEAKER_01")]
+
+    assign_speakers(words, exclusive, exclusive)
+
+    assert [word.speaker for word in words] == ["SPEAKER_00", "SPEAKER_01"]
+
+
+def test_assign_speakers_places_zero_length_words_inside_a_turn():
+    words = [Word(0, "eigene", 24.34, 24.34)]
+
+    assign_speakers(words, [Interval(21.78, 29.6, "SPEAKER_00")], [])
+
+    assert words[0].speaker == "SPEAKER_00"
+
+
+def test_assign_speakers_falls_back_to_full_span_for_chunk_start_words():
+    # Alignment pins a chunk's first word to the chunk start; speech starts at 3.0.
+    words = [Word(0, "Bevor", 0.0, 3.52), Word(1, "wir", 3.52, 3.7)]
+
+    assign_speakers(words, [Interval(3.0, 10.0, "SPEAKER_00")], [])
+
+    assert [word.speaker for word in words] == ["SPEAKER_00", "SPEAKER_00"]
+    assert words[0].inferred_speaker is False

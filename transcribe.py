@@ -6,8 +6,12 @@ Two engines:
   hf   (default) Hugging Face checkpoint, by default the Swiss German fine-tune
        Flurin17/whisper-large-v3-turbo-swiss-german (Swiss German speech ->
        Standard German text). Runs on CUDA, Intel XPU, Apple MPS, or CPU.
-  cpp  whisper.cpp (pywhispercpp) with the stock OpenAI models. Faster, and the
-       better choice for languages other than Swiss German. Metal, CUDA, CPU.
+  cpp  whisper.cpp (pywhispercpp) with the stock OpenAI models; the better
+       choice for languages other than Swiss German. Metal, CUDA, CPU.
+  granite  IBM Granite Speech Plus through mlx-audio (Apple Silicon only).
+
+``--speakers N`` (or ``auto``) adds pyannote speaker diarization and labels
+every line or subtitle with its speaker.
 """
 
 from __future__ import annotations
@@ -22,6 +26,8 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+import diarization
+from diarization import format_timestamp
 from hf_transcribe import DEFAULT_MODEL as HF_DEFAULT_MODEL, SAMPLE_RATE, decode_audio
 from pywhispercpp.model import pw
 
@@ -305,8 +311,8 @@ def transcribe_hf(
     language: str | None,
     device: str,
     chunk_seconds: float,
-) -> list[Segment]:
-    """Transcribe with a Hugging Face Whisper checkpoint."""
+) -> list[tuple[str, float, float]]:
+    """Transcribe with a Hugging Face Whisper checkpoint into timed words."""
     from transformers import AutoProcessor
 
     from hf_transcribe import load_speech_model, select_device, transcribe_words
@@ -315,10 +321,9 @@ def transcribe_hf(
     print(f"Loading {model_id} on {device} ({dtype})...")
     processor = AutoProcessor.from_pretrained(model_id)
     model = load_speech_model(model_id, device, dtype)
-    words = transcribe_words(
+    return transcribe_words(
         audio, processor, model, device, dtype, chunk_seconds, language
     )
-    return words_to_segments(words)
 
 
 def transcribe_cpp(
@@ -326,8 +331,9 @@ def transcribe_cpp(
     model_name: str,
     language: str | None,
     device: str,
-) -> list[Segment]:
-    """Transcribe with whisper.cpp."""
+    word_level: bool = False,
+) -> list[tuple[str, float, float]]:
+    """Transcribe with whisper.cpp into timed segments, or single words."""
     from pywhispercpp.model import Model
 
     if device == "mps":
@@ -369,10 +375,12 @@ def transcribe_cpp(
         no_speech_thold=0.6,     # More conservative no-speech detection
         logprob_thold=-1.0,      # Log probability threshold
         entropy_thold=2.4,       # Entropy threshold for detection
+        # One segment per word, for speaker assignment
+        **(dict(token_timestamps=True, split_on_word=True, max_len=1) if word_level else {}),
     )
     # pywhispercpp reports times in centiseconds.
     return [
-        Segment(seg.t0 / 100.0, seg.t1 / 100.0, seg.text.strip())
+        (seg.text.strip(), seg.t0 / 100.0, seg.t1 / 100.0)
         for seg in raw_segments
         if seg.text.strip()
     ]
@@ -396,15 +404,6 @@ def format_as_vtt(segments: list[Segment]) -> str:
         end = format_timestamp(segment.end, decimal=".")
         vtt_content.append(f"{start} --> {end}\n{segment.text}\n")
     return "\n".join(vtt_content)
-
-
-def format_timestamp(seconds: float, decimal: str = ",") -> str:
-    """Convert seconds to timestamp format (HH:MM:SS,mmm)."""
-    total_millis = round(seconds * 1000)
-    hours, rest = divmod(total_millis, 3_600_000)
-    minutes, rest = divmod(rest, 60_000)
-    secs, millis = divmod(rest, 1000)
-    return f"{hours:02d}:{minutes:02d}:{secs:02d}{decimal}{millis:03d}"
 
 
 def format_simple_timestamp(seconds):
@@ -474,20 +473,76 @@ def render_output(
     return "_transcript.json", json.dumps(result, ensure_ascii=False, indent=2)
 
 
+def render_speaker_output(
+    words: list[tuple[str, float, float]],
+    output_format: str,
+    num_speakers: int | None,
+    speaker_names: dict[str, str],
+    device: str,
+    audio,
+    metadata: dict,
+) -> tuple[str, str, list[str]]:
+    """Diarize, label words with speakers, and render. Returns (suffix, content, warnings)."""
+    exclusive, regular = diarization.run_diarization(
+        audio, num_speakers, diarization.choose_diarization_device(device)
+    )
+    labelled = diarization.assign_speakers(
+        diarization.words_from_tuples(words), exclusive, regular, speaker_names
+    )
+    turns = diarization.merge_turns(labelled)
+    warnings = []
+    unassigned = sum(word.speaker == "UNKNOWN" for word in labelled)
+    if unassigned:
+        warnings.append(f"{unassigned} words could not be assigned to a speaker")
+    inferred = sum(word.inferred_speaker for word in labelled)
+    if inferred:
+        print(f"  {inferred} words outside any speaker turn took a neighbour's speaker")
+    speakers = sorted({word.speaker for word in labelled} - {"UNKNOWN"})
+    print(f"✓ {len(speakers)} speakers, {len(turns)} turns")
+
+    if output_format == "txt":
+        return "_transcript.txt", diarization.render_txt(turns), warnings
+    if output_format == "srt":
+        return "_transcript.srt", diarization.render_srt(turns, labelled), warnings
+    if output_format == "vtt":
+        return "_transcript.vtt", diarization.render_vtt(turns, labelled), warnings
+    metadata = {**metadata, "diarization_model": diarization.DIARIZATION_MODEL,
+                "num_speakers": num_speakers, "speaker_names": speaker_names}
+    content = diarization.render_json(metadata, labelled, turns, exclusive, regular)
+    return "_transcript.json", content, warnings
+
+
+def parse_speakers(value: str) -> int | str:
+    """``--speakers`` takes a speaker count or ``auto``."""
+    if value.lower() == "auto":
+        return "auto"
+    try:
+        count = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("expected a number of speakers or 'auto'")
+    if count < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return count
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
             "Transcribe audio/video files with Whisper. The default engine (hf) uses "
             "the Swiss German fine-tune and writes Standard German; use --engine cpp "
-            "for whisper.cpp with the stock OpenAI models."
+            "for whisper.cpp with the stock OpenAI models. Add --speakers N to label "
+            "who is speaking."
         )
     )
     parser.add_argument("input_file", nargs="?", help="Audio/video file supported by FFmpeg")
     parser.add_argument(
         "-e", "--engine",
         default="hf",
-        choices=["hf", "cpp"],
-        help="hf: Hugging Face checkpoint (default); cpp: whisper.cpp",
+        choices=["hf", "cpp", "granite"],
+        help=(
+            "hf: Hugging Face checkpoint (default); cpp: whisper.cpp; "
+            "granite: Granite Speech Plus via MLX (Apple Silicon only)"
+        ),
     )
     parser.add_argument(
         "-m", "--model",
@@ -534,6 +589,22 @@ def build_parser() -> argparse.ArgumentParser:
         help="Compute device (default: auto). mps and metal are interchangeable.",
     )
     parser.add_argument(
+        "-s", "--speakers",
+        type=parse_speakers,
+        metavar="N|auto",
+        help=(
+            "Label speakers with pyannote diarization: the number of speakers, or "
+            "'auto' to estimate it. Needs HF_TOKEN on first use."
+        ),
+    )
+    parser.add_argument(
+        "--speaker-name",
+        action="append",
+        default=[],
+        metavar="SPEAKER_00=NAME",
+        help="Display name for a speaker label (repeatable)",
+    )
+    parser.add_argument(
         "--chunk-seconds",
         type=float,
         default=30.0,
@@ -560,43 +631,84 @@ def main():
         parser.error("--chunk-seconds must be greater than 0 and no more than 30")
     try:
         language = normalize_language(args.language)
+        speaker_names = diarization.parse_speaker_names(args.speaker_name)
     except ValueError as error:
         parser.error(str(error))
+    diarize = args.speakers is not None
+    num_speakers = None if args.speakers == "auto" else args.speakers
+    if speaker_names and not diarize:
+        parser.error("--speaker-name needs --speakers")
+    if diarize and args.timestamps:
+        print("Note: -t is ignored with --speakers; every turn carries its own timestamps.")
 
     if args.engine == "cpp":
         model = args.model or CPP_DEFAULT_MODEL
         if model not in CPP_MODELS:
             parser.error(f"--engine cpp needs one of: {', '.join(CPP_MODELS)}")
+    elif args.engine == "granite":
+        from granite_engine import GRANITE_MODEL
+
+        if not check_metal_gpu():
+            parser.error("--engine granite needs Apple Silicon (mlx-audio)")
+        model = args.model or GRANITE_MODEL
     else:
         model = args.model or HF_DEFAULT_MODEL
 
     print(f"Transcribing: {input_path}")
     print(f"Engine: {args.engine} | Model: {model} | Language: {language or 'auto-detect'}")
     started = time.perf_counter()
+    warnings: list[str] = []
     try:
         audio = decode_audio(input_path)
         if args.engine == "cpp":
-            segments = transcribe_cpp(audio, model, language, args.device)
+            timed = transcribe_cpp(audio, model, language, args.device, word_level=diarize)
+        elif args.engine == "granite":
+            from granite_engine import granite_words
+
+            timed = granite_words(audio, model)
         else:
-            segments = transcribe_hf(
+            timed = transcribe_hf(
                 audio, model, language, args.device, args.chunk_seconds
             )
+
+        if diarize:
+            metadata = {
+                "input_file": input_path.name,
+                "duration_seconds": len(audio) / SAMPLE_RATE,
+                "engine": args.engine,
+                "model": model,
+                "language": language,
+            }
+            suffix, content, warnings = render_speaker_output(
+                timed, args.format, num_speakers, speaker_names, args.device,
+                audio, metadata,
+            )
+            count = f"{len(timed)} words"
+        else:
+            if args.engine == "cpp":
+                segments = [Segment(start, end, text) for text, start, end in timed]
+            else:
+                segments = words_to_segments(timed)
+            suffix, content = render_output(
+                segments, args.format, args.timestamps, args.timestamp_interval,
+                language, model,
+            )
+            count = f"{len(segments)} segments"
     except (RuntimeError, ValueError) as error:
         print(f"Error: {error}", file=sys.stderr)
         raise SystemExit(1) from error
     elapsed = time.perf_counter() - started
 
-    suffix, content = render_output(
-        segments, args.format, args.timestamps, args.timestamp_interval, language, model
-    )
     output_path = Path(args.output) if args.output else output_path_for(input_path, suffix)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(content, encoding="utf-8")
 
     duration = len(audio) / SAMPLE_RATE
     speed = f" ({duration / elapsed:.1f}x real-time)" if elapsed > 0 else ""
-    print(f"\n✓ {len(segments)} segments in {elapsed:.1f} s{speed}")
+    print(f"\n✓ {count} in {elapsed:.1f} s{speed}")
     print(f"✓ Saved to: {output_path}")
+    for warning in warnings:
+        print(f"Warning: {warning}")
 
 
 if __name__ == "__main__":

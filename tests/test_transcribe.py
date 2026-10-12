@@ -109,3 +109,25 @@ def test_tokens_to_words_splits_missing_space_after_sentence():
     words = tokens_to_words(tokenizer, [1, 2, 3, 4, 5, 6], [0.0, 0.4, 0.5, 1.0, 1.1, 1.2], 10.0, 12.0)
     assert [w for w, _, _ in words] == ["Technik.", "Frau", "3.5"]
     assert words[1][1] == 10.5
+
+
+def test_speakers_option_parses_counts_and_auto():
+    parser = build_parser()
+    assert parser.parse_args(["a.mp3", "--speakers", "3"]).speakers == 3
+    assert parser.parse_args(["a.mp3", "-s", "auto"]).speakers == "auto"
+    assert parser.parse_args(["a.mp3"]).speakers is None
+    with pytest.raises(SystemExit):
+        parser.parse_args(["a.mp3", "--speakers", "0"])
+
+
+def test_speaker_names_require_speakers(tmp_path, monkeypatch, capsys):
+    clip = tmp_path / "clip.mp3"
+    clip.write_bytes(b"")
+    monkeypatch.setattr(
+        "sys.argv", ["transcribe.py", str(clip), "--speaker-name", "SPEAKER_00=Anna"]
+    )
+    from transcribe import main
+
+    with pytest.raises(SystemExit):
+        main()
+    assert "--speaker-name needs --speakers" in capsys.readouterr().err

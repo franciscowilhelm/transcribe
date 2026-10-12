@@ -197,6 +197,61 @@ def tokens_to_words(
     return [(text, start, max(start, end)) for text, start, end in grouped]
 
 
+def align_tokens(
+    model,
+    encoder_outputs,
+    sequence: torch.Tensor,
+    num_prompt_tokens: int,
+    num_frames: int,
+) -> list[float]:
+    """Return a start time (seconds, chunk-relative) for every token in ``sequence``.
+
+    This is Whisper's cross-attention + DTW alignment, run as one teacher-forced
+    decoder pass after decoding, reusing the chunk's encoder output so only the
+    small decoder runs with eager attention. Transformers' ``return_token_timestamps``
+    computes the same thing but switches the whole model to eager attention and
+    records attention at every decoding step, which measured ~4.5x slower than
+    plain decoding (38.7 s vs 8.5 s for 4 min of audio on MPS) and leaves the
+    model in eager mode afterwards.
+    """
+    from transformers.models.whisper.generation_whisper import (
+        _dynamic_time_warping,
+        _median_filter,
+    )
+
+    previous = model.config._attn_implementation
+    model.set_attn_implementation("eager")
+    try:
+        with torch.inference_mode():
+            outputs = model(
+                encoder_outputs=encoder_outputs,
+                decoder_input_ids=sequence[None, :-1],
+                output_attentions=True,
+            )
+    finally:
+        model.set_attn_implementation(previous)
+
+    heads = model.generation_config.alignment_heads
+    weights = torch.stack(
+        [outputs.cross_attentions[layer][0, head] for layer, head in heads]
+    ).float().cpu()  # small; the median filter's sort is slow on MPS
+    # Encoder frames are 20 ms (two 10 ms mel frames); drop the padded tail.
+    weights = weights[:, num_prompt_tokens:, : max(1, num_frames // 2)]
+    length = sequence.shape[0]
+    if weights.shape[1] == 0:
+        return [0.0] * length
+
+    std, mean = torch.std_mean(weights, dim=-2, keepdim=True, unbiased=False)
+    weights = (weights - mean) / std
+    weights = _median_filter(weights, model.config.median_filter_width).mean(dim=0)
+    text_indices, time_indices = _dynamic_time_warping(-weights.double().numpy())
+    jumps = np.pad(np.diff(text_indices), (1, 0), constant_values=1).astype(bool)
+    times = (time_indices[jumps] * 0.02).tolist()
+    # Prompt tokens sit at 0; the final token (usually EOS) is never an input,
+    # so it repeats the last aligned time.
+    return [0.0] * num_prompt_tokens + times + times[-1:]
+
+
 def transcribe_words(
     audio: np.ndarray,
     processor,
@@ -208,10 +263,10 @@ def transcribe_words(
 ) -> list[tuple[str, float, float]]:
     """Transcribe consecutive chunks into ``(text, start, end)`` words.
 
-    Word times come from cross-attention alignment (``return_token_timestamps``)
-    rather than predicted timestamp tokens, so decoding is the same greedy pass
-    as :func:`transcribe_chunks`. The Swiss German fine-tunes place timestamp
-    tokens seconds off and past the end of the audio; alignment does not.
+    Decoding is the same greedy pass as :func:`transcribe_chunks`; word times
+    come from :func:`align_tokens` rather than predicted timestamp tokens,
+    which the Swiss German fine-tunes place seconds off and past the end of
+    the audio.
     """
     chunk_size = int(chunk_seconds * SAMPLE_RATE)
     total = max(1, (len(audio) + chunk_size - 1) // chunk_size)
@@ -225,23 +280,39 @@ def transcribe_words(
             return_attention_mask=True,
             return_tensors="pt",
         )
+        input_features = inputs.input_features.to(device=device, dtype=dtype)
         print(f"Transcribing chunk {index}/{total}...", flush=True)
         with torch.inference_mode():
-            generated = model.generate(
-                inputs.input_features.to(device=device, dtype=dtype),
+            encoder_outputs = model.get_encoder()(input_features)
+            sequence = model.generate(
+                input_features,
+                encoder_outputs=encoder_outputs,
                 attention_mask=inputs.attention_mask.to(device),
                 language=language,
                 task="transcribe",
                 condition_on_prev_tokens=False,
-                return_token_timestamps=True,
-                return_dict_in_generate=True,
                 num_beams=1,
-            )
+            )[0]
+        # generate() returns the forced prompt (<|startoftranscript|>,
+        # language, task, <|notimestamps|>) ahead of the text tokens.
+        num_prompt_tokens = 0
+        special_ids = set(processor.tokenizer.all_special_ids)
+        for token_id in sequence.tolist():
+            if token_id not in special_ids:
+                break
+            num_prompt_tokens += 1
+        timestamps = align_tokens(
+            model,
+            encoder_outputs,
+            sequence,
+            num_prompt_tokens,
+            len(chunk) // (SAMPLE_RATE // 100),
+        )
         words.extend(
             tokens_to_words(
                 processor.tokenizer,
-                generated["sequences"][0].detach().cpu().tolist(),
-                generated["token_timestamps"][0].detach().cpu().tolist(),
+                sequence.tolist(),
+                timestamps,
                 start / SAMPLE_RATE,
                 (start + len(chunk)) / SAMPLE_RATE,
             )

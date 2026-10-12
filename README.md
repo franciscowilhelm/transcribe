@@ -17,21 +17,22 @@ uv sync
 uv run transcribe.py interview.mp4
 ```
 
-This writes `interview_transcript.txt` next to the input. Add `-f srt` for subtitles
-or `-t` for a `[mm:ss]` marker every 30 seconds.
+This writes `interview_transcript.txt` next to the input. Add `-f srt` for subtitles,
+`-t` for a `[mm:ss]` marker every 30 seconds, or `--speakers 2` to label who speaks.
 
 ## Scripts
 
 | Script | Purpose | GPU backends |
 |---|---|---|
-| `transcribe.py` | Transcription: Swiss German HF model (default) or whisper.cpp | MPS/Metal, CUDA, **XPU** (hf only), CPU |
-| `diarized_transcribe.py` | Two-speaker transcription with pyannote | MPS/Metal, CUDA, CPU |
+| `transcribe.py` | Transcription, optionally with speaker labels (`--speakers`) | MPS/Metal, CUDA, **XPU** (hf only), CPU |
 | `translate.py` | NLLB translation of text and SRT files | MPS, CPU |
 | `format_transcript.py` | spaCy sentence segmentation of transcripts | — |
 | `extract_pptx.py` | Pull text out of PowerPoint decks | — |
 | `fidelity_check.py` | Backend/precision comparison harness | CPU, **XPU** |
 | `benchmark_swissdial.py` | Swiss German model WER benchmark | MPS, CUDA |
 | `hf_transcribe.py` | Hugging Face backend library (imported, not run) | — |
+| `diarization.py` | pyannote speaker labelling for `--speakers` (imported, not run) | — |
+| `granite_engine.py` | Granite Speech Plus engine for `-e granite` (imported, not run) | — |
 | `xpu_runtime.py` | Persistent Intel GPU kernel cache (imported, not run) | — |
 
 ## Prerequisites
@@ -111,7 +112,7 @@ uv run pytest
 | Model | `Flurin17/whisper-large-v3-turbo-swiss-german` (any HF Whisper ID via `-m`) | whisper.cpp `large-v3` (`tiny` … `turbo` via `-m`) |
 | Best for | Swiss German speech → Standard German | Standard German, English, other languages |
 | Devices | MPS, CUDA, XPU, CPU | Metal, CUDA, CPU |
-| Speed (M4 Pro, 4 min file) | ~6x real-time | ~12x real-time |
+| Speed (M4 Pro, 4 min file) | ~21x real-time | ~12x real-time |
 
 Both engines share every other option:
 
@@ -147,6 +148,11 @@ uv run transcribe.py lecture.mp4 -e cpp -l en -m turbo
 ```bash
 # Another Hugging Face checkpoint
 uv run transcribe.py interview.mp4 -m Flix-AI/flix-swissgerman-full
+```
+
+```bash
+# Label speakers: a fixed count, or auto to estimate it (see "Speaker labels")
+uv run transcribe.py interview.mp4 --speakers 2
 ```
 
 ```bash
@@ -273,11 +279,15 @@ are 2–6 s of read speech that never cross a 30 s boundary, and n = 12. Ground-
 WER from this harness also needs a number/punctuation normalizer before it means
 anything. See sections B1c and D of [mds/OPEN_POINTS.md](mds/OPEN_POINTS.md).
 
-## Two-speaker transcription
+## Speaker labels
 
-`diarized_transcribe.py` combines Whisper with the local pyannote Community-1
-pipeline. It produces word timestamps, anonymous speaker assignments, overlap
-metadata, readable text, JSON, and SRT subtitles.
+`--speakers N` (or `--speakers auto`) runs the local pyannote Community-1 pipeline
+alongside any engine and labels every word with a speaker. Words are grouped into
+speaker turns:
+
+```
+[00:01:04.640 --> 00:01:06.620] SPEAKER_01: Nein, alles klar,
+```
 
 Before the first run:
 
@@ -290,36 +300,24 @@ Before the first run:
 export HF_TOKEN="hf_..."
 ```
 
-Transcribe Swiss German into Standard German with two speakers:
-
 ```bash
-uv run diarized_transcribe.py podcast.mp3 --language gsw
+uv run transcribe.py interview.mp3 --speakers 2 --speaker-name SPEAKER_00=Anna --speaker-name SPEAKER_01=Ben
 ```
 
-Transcribe Standard German with two speakers:
+Labels are numbered by first appearance. All output formats work: `txt` gives one
+timestamped line per turn (`-t` is ignored), `srt`/`vtt` prefix each cue with the
+speaker, and `json` keeps every word with its time, speaker, detected overlap, and
+the raw diarization intervals.
 
-```bash
-uv run diarized_transcribe.py interview.mp3 --language de
-```
+How words are matched to speakers: a word goes to the speaker turn that overlaps its
+first 0.6 s most. Aligned words only have a start time, so their nominal end runs up
+to the next word and would otherwise reach across the pause into a reply. Words that
+fall outside every turn (typically the first word of a 30 s chunk, which alignment
+pins to the chunk start) take the nearest labelled word's speaker; the JSON marks
+them `inferred_speaker`.
 
-The default `auto` backend uses the Swiss German Hugging Face fine-tune
-(`Flurin17/whisper-large-v3-turbo-swiss-german`) for `gsw` and whisper.cpp `large-v3` for `de`. Override it for comparisons with
-`--backend cpp` or `--backend hf`. Add optional display names like this:
-
-```bash
-uv run diarized_transcribe.py interview.mp3 --language de --speaker-name SPEAKER_00=Anna --speaker-name SPEAKER_01=Ben
-```
-
-Each run writes `<name>_diarized.json`, `<name>_diarized.txt`, and
-`<name>_diarized.srt` under `transcriptions/`. JSON is the canonical output and
-retains every word timestamp, primary speaker, detected overlap, and alternate
-active speaker.
-
-On Apple Silicon, ASR and diarization use Metal/MPS. On an NVIDIA system, both
-stages use CUDA. **On the Intel box this script has no XPU path yet and runs on
-CPU** — `--device` accepts `auto`, `cpu`, `metal`, and `cuda` only. The Community-1
-model runs locally after its first download. Use `--help` to see device, model,
-output-directory, and speaker-count overrides.
+Diarization runs on CUDA or MPS. **On the Intel box it runs on CPU**; pyannote has no
+XPU path here. `-e cpp --speakers` switches whisper.cpp to word-level output.
 
 ## Translation
 
@@ -433,7 +431,7 @@ Herzlich willkommen zur Vorlesung Arbeitsorganisationspsychologie Teil 2.
 - Model memory: ~3GB on GPU
 
 **Apple M4 Pro — `transcribe.py` default engine, Flurin turbo fine-tune on MPS fp16:**
-- 4-minute Swiss German recording: ~39 s including model load (~6x real-time)
+- 4-minute Swiss German recording: ~11 s including model load (~21x real-time)
 
 **Intel Core Ultra 7 255U, Xe-LPG iGPU — `hf` engine, whisper-large-v3 fine-tune:**
 - `xpu-fp32`: 5.66 s per padded 30 s window (~5.3x real-time, ~11 min per hour of audio)
@@ -574,7 +572,7 @@ uv add https://github.com/explosion/spacy-models/releases/download/en_core_web_s
 ## Technical Details
 
 - **Backends:**
-  - Hugging Face Transformers (`transcribe.py` default engine, `diarized_transcribe.py`,
+  - Hugging Face Transformers (`transcribe.py` default engine and `--speakers`,
     `fidelity_check.py`; shared code in `hf_transcribe.py`) — Safetensors models, MPS/CUDA/XPU
   - whisper.cpp via pywhispercpp (`transcribe.py -e cpp`) — GGML models, Metal/CUDA
 - **GPU frameworks:**
