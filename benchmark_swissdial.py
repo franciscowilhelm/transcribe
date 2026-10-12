@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
-"""Benchmark Whisper checkpoints on the 16 public SwissDial sample clips."""
+"""Benchmark Swiss German ASR checkpoints on the bundled SwissDial samples.
+
+Word error rate against the manifest's Standard German references, after
+lowercasing and stripping punctuation. Whisper checkpoints and Cohere
+Transcribe go through a common ``transcribe(audio) -> str`` interface.
+"""
 
 from __future__ import annotations
 
 import argparse
+import csv
 import gc
 import json
 import re
@@ -11,24 +17,61 @@ import time
 from pathlib import Path
 
 import torch
-from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
+from transformers import AutoProcessor
 
-from hf_transcribe import decode_audio, select_device, transcribe_chunks
+from hf_transcribe import decode_audio, load_speech_model, select_device, transcribe_chunks
 
 
+# short name -> (engine, model ID)
 MODELS = {
-    "vanilla": "openai/whisper-large-v3",
-    "flix": "Flix-AI/flix-swissgerman-full",
-    "apex": "apexAI-Switzerland/whisper-large-v3-swissgerman",
+    "flurin": ("whisper", "Flurin17/whisper-large-v3-turbo-swiss-german"),
+    "flix": ("whisper", "Flix-AI/flix-swissgerman-full"),
+    "apex": ("whisper", "apexAI-Switzerland/whisper-large-v3-swissgerman"),
+    "vanilla": ("whisper", "openai/whisper-large-v3"),
+    "cohere": ("cohere", "Flurin17/cohere-transcribe-swiss-german"),
 }
-DIALECTS = ("ag", "be", "bs", "gr", "lu", "sg", "ws", "zh")
-REFERENCES = {
-    "1682": (
-        "Die Schweizer treffen im Final auf Russland, das die Slowakei im "
-        "anderen Halbfinal mit drei zu zwei nach Penaltyschiessen niederrang."
-    ),
-    "2547": "Blair hatte sich unbemerkt in seinen Rücken geschlichen.",
-}
+DEFAULT_MODELS = ["flurin", "flix", "cohere"]
+SAMPLES_DIR = Path("tests/swiss-dial-samples")
+
+
+class WhisperTranscriber:
+    """Whisper checkpoints through the same path as ``transcribe.py``."""
+
+    def __init__(self, model_id: str, device: str, dtype: torch.dtype):
+        self.device = device
+        self.dtype = dtype
+        self.processor = AutoProcessor.from_pretrained(model_id)
+        self.model = load_speech_model(model_id, device, dtype)
+
+    def transcribe(self, audio) -> str:
+        return transcribe_chunks(
+            audio, self.processor, self.model, self.device, self.dtype, 30.0
+        )
+
+
+def load_transcriber(engine: str, model_id: str, device: str, dtype: torch.dtype):
+    if engine == "cohere":
+        from cohere_engine import CohereTranscriber
+
+        return CohereTranscriber(model_id, device, dtype)
+    return WhisperTranscriber(model_id, device, dtype)
+
+
+def load_samples(samples_dir: Path) -> list[dict[str, str]]:
+    """Read clips and Standard German references from the SwissDial manifest.
+
+    Rows without a Standard German reference are skipped.
+    """
+    with (samples_dir / "manifest.csv").open(encoding="utf-8", newline="") as handle:
+        return [
+            {
+                "audio": str(samples_dir / row["audio_file"]),
+                "dialect": row["dialect"].lower(),
+                "reference": row["high_german"],
+            }
+            for row in csv.DictReader(handle)
+            if row["high_german"].strip()
+        ]
 
 
 def normalized_words(text: str) -> list[str]:
@@ -52,73 +95,64 @@ def edit_distance(reference: list[str], hypothesis: list[str]) -> int:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
-        "--models", nargs="+", choices=MODELS, default=list(MODELS)
+        "--models", nargs="+", choices=MODELS, default=DEFAULT_MODELS
+    )
+    parser.add_argument("--samples-dir", type=Path, default=SAMPLES_DIR)
+    parser.add_argument(
+        "--limit", type=int, help="Only the first N clips (quick smoke test)"
     )
     parser.add_argument(
-        "--input-dir", type=Path, default=Path("input/swiss-dial-samples")
-    )
-    parser.add_argument(
-        "--output", type=Path, default=Path("benchmarks/swissdial-whisper.json")
+        "--output", type=Path, default=Path("benchmarks/swissdial.json")
     )
     args = parser.parse_args()
 
     device, dtype = select_device("auto")
     if device not in {"mps", "cuda"}:
         parser.error("This benchmark requires an MPS or CUDA GPU")
+    clips = load_samples(args.samples_dir)[: args.limit]
 
     payload = {
-        "dataset": "SwissDial public samples",
-        "references": REFERENCES,
+        "dataset": f"SwissDial samples ({len(clips)} clips)",
         "normalization": "Unicode word tokens, lowercase, punctuation removed",
         "device": device,
+        "dtype": str(dtype),
         "models": {},
     }
     for short_name in args.models:
-        model_id = MODELS[short_name]
+        engine, model_id = MODELS[short_name]
         print(f"\nLoading {short_name}: {model_id} on {device}...", flush=True)
         started = time.perf_counter()
-        processor = AutoProcessor.from_pretrained(model_id)
-        model = AutoModelForSpeechSeq2Seq.from_pretrained(
-            model_id,
-            dtype=dtype,
-            low_cpu_mem_usage=True,
-            use_safetensors=True,
-        ).to(device)
-        model.eval()
+        transcriber = load_transcriber(engine, model_id, device, dtype)
+        loaded = time.perf_counter()
 
         samples = []
         total_edits = 0
         total_reference_words = 0
-        for dialect in DIALECTS:
-            for sentence_id in REFERENCES:
-                input_path = args.input_dir / f"ch_{dialect}_{sentence_id}.wav"
-                print(f"{short_name}: {input_path.name}", flush=True)
-                transcript = transcribe_chunks(
-                    decode_audio(input_path), processor, model, device, dtype, 30.0
-                )
-                reference_words = normalized_words(REFERENCES[sentence_id])
-                hypothesis_words = normalized_words(transcript)
-                edits = edit_distance(reference_words, hypothesis_words)
-                total_edits += edits
-                total_reference_words += len(reference_words)
-                samples.append(
-                    {
-                        "dialect": "vs" if dialect == "ws" else dialect,
-                        "file_dialect": dialect,
-                        "sentence_id": sentence_id,
-                        "reference": REFERENCES[sentence_id],
-                        "hypothesis": transcript,
-                        "edits": edits,
-                        "reference_words": len(reference_words),
-                        "wer": edits / len(reference_words),
-                    }
-                )
+        for clip in clips:
+            print(f"{short_name}: {Path(clip['audio']).name}", flush=True)
+            transcript = transcriber.transcribe(decode_audio(Path(clip["audio"])))
+            reference_words = normalized_words(clip["reference"])
+            edits = edit_distance(reference_words, normalized_words(transcript))
+            total_edits += edits
+            total_reference_words += len(reference_words)
+            samples.append(
+                {
+                    **clip,
+                    "hypothesis": transcript,
+                    "edits": edits,
+                    "reference_words": len(reference_words),
+                    "wer": edits / len(reference_words),
+                }
+            )
 
+        finished = time.perf_counter()
         payload["models"][short_name] = {
+            "engine": engine,
             "model_id": model_id,
-            "elapsed_seconds": time.perf_counter() - started,
+            "load_seconds": loaded - started,
+            "transcribe_seconds": finished - loaded,
             "total_edits": total_edits,
             "total_reference_words": total_reference_words,
             "micro_wer": total_edits / total_reference_words,
@@ -129,10 +163,11 @@ def main() -> None:
             json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
         )
         print(
-            f"{short_name} micro-WER: {100 * total_edits / total_reference_words:.1f}%",
+            f"{short_name} micro-WER: {100 * total_edits / total_reference_words:.1f}% "
+            f"({finished - loaded:.1f} s for {len(clips)} clips)",
             flush=True,
         )
-        del model, processor
+        del transcriber
         gc.collect()
         if device == "mps":
             torch.mps.empty_cache()

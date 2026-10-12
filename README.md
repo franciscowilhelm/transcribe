@@ -29,9 +29,10 @@ This writes `interview_transcript.txt` next to the input. Add `-f srt` for subti
 | `format_transcript.py` | spaCy sentence segmentation of transcripts | — |
 | `extract_pptx.py` | Pull text out of PowerPoint decks | — |
 | `fidelity_check.py` | Backend/precision comparison harness | CPU, **XPU** |
-| `benchmark_swissdial.py` | Swiss German model WER benchmark | MPS, CUDA |
+| `benchmark_swissdial.py` | Swiss German model WER benchmark (Whisper and Cohere) | MPS, CUDA |
 | `hf_transcribe.py` | Hugging Face backend library (imported, not run) | — |
 | `diarization.py` | pyannote speaker labelling for `--speakers` (imported, not run) | — |
+| `cohere_engine.py` | Cohere Transcribe engine for the benchmark (imported, not run) | — |
 | `granite_engine.py` | Granite Speech Plus engine for `-e granite` (imported, not run) | — |
 | `xpu_runtime.py` | Persistent Intel GPU kernel cache (imported, not run) | — |
 
@@ -234,6 +235,28 @@ device copy live at once. Peak process memory for whisper-large-v3: 12.48 GB →
 7.21 GB. The result is bit-identical, since bf16 widens to fp32 exactly.
 (`device_map="xpu"` — the idiomatic alternative — fails on this iGPU, where a single
 5.75 GiB allocation exceeds the Level Zero per-allocation limit despite 16 GiB free.)
+
+## Model benchmark
+
+`benchmark_swissdial.py` scores Swiss German checkpoints on the bundled SwissDial
+samples (`tests/swiss-dial-samples`, 75 clips with Standard German references
+across 8 dialects): word error rate after lowercasing and stripping punctuation.
+
+```bash
+# Default: flurin, flix, and cohere; also available: apex, vanilla
+uv run benchmark_swissdial.py
+```
+
+```bash
+# Quick smoke test
+uv run benchmark_swissdial.py --models flurin cohere --limit 3
+```
+
+`cohere` is `Flurin17/cohere-transcribe-swiss-german`, a Cohere Transcribe
+fine-tune rather than a Whisper derivative (4.1 GB download). It is benchmark-only
+for now: it has no timestamps, so it cannot yet drive subtitles or `--speakers`.
+The scoring does not normalize numbers, so "3 zu 2" against a reference "drei zu
+zwei" counts as two errors for every model.
 
 ## Fidelity checking
 

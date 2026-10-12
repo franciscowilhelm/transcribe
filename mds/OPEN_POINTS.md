@@ -221,7 +221,10 @@ unaffected.
 
 ### D1. The SwissDial eval set is too small for fine distinctions
 
-`benchmark_swissdial.py` scores 16 clips against **2** reference sentences.
+> **Update:** the benchmark now reads `tests/swiss-dial-samples/manifest.csv`,
+> 75 clips with Standard German references, and includes Flurin and Cohere.
+
+Originally, `benchmark_swissdial.py` scored 16 clips against **2** reference sentences.
 That is adequate for catching gross breakage but cannot resolve differences of
 a few percent WER. Model-vs-model rankings from it (flix > apex > vanilla)
 should be treated as directional.
