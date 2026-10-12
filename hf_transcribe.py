@@ -1,18 +1,19 @@
-#!/usr/bin/env python3
-"""Transcribe audio with a Hugging Face Whisper checkpoint."""
+"""Hugging Face Whisper backend shared by transcribe.py and the harnesses.
+
+The command-line entry point is ``transcribe.py`` (its default engine).
+"""
 
 from __future__ import annotations
 
-import argparse
+import math
 import subprocess
-import sys
-import time
 from pathlib import Path
+from typing import Any
 
 import xpu_runtime  # noqa: F401  - must precede torch; see its docstring
 import numpy as np
 import torch
-from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
+from transformers import AutoModelForSpeechSeq2Seq
 
 
 DEFAULT_MODEL = "Flurin17/whisper-large-v3-turbo-swiss-german"
@@ -93,6 +94,7 @@ def decode_audio(path: Path) -> np.ndarray:
     """Decode any FFmpeg-supported input to mono, 16 kHz float32 samples."""
     command = [
         "ffmpeg",
+        "-nostdin",
         "-v",
         "error",
         "-i",
@@ -158,55 +160,90 @@ def transcribe_chunks(
     return " ".join(texts)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Transcribe Swiss German speech to Standard German with a Hugging Face Whisper model."
-    )
-    parser.add_argument("input_file", help="Audio/video file supported by FFmpeg")
-    parser.add_argument("--model", default=DEFAULT_MODEL, help="Hugging Face model ID")
-    parser.add_argument(
-        "--device", default="auto", choices=["auto", "cpu", "cuda", "mps", "xpu"]
-    )
-    parser.add_argument("--chunk-seconds", type=float, default=30.0)
-    parser.add_argument("-o", "--output", help="Output text file")
-    args = parser.parse_args()
-
-    input_path = Path(args.input_file)
-    if not input_path.is_file():
-        parser.error(f"input file not found: {input_path}")
-    if args.chunk_seconds <= 0 or args.chunk_seconds > 30:
-        parser.error("--chunk-seconds must be greater than 0 and no more than 30")
-
-    try:
-        device, dtype = select_device(args.device)
-    except ValueError as error:
-        parser.error(str(error))
-
-    output_path = Path(args.output) if args.output else Path(
-        f"{input_path.stem}_swiss_german_transcript.txt"
-    )
-
-    print(f"Loading {args.model} on {device} ({dtype})...")
-    started = time.perf_counter()
-    processor = AutoProcessor.from_pretrained(args.model)
-    model = load_speech_model(args.model, device, dtype)
-
-    try:
-        audio = decode_audio(input_path)
-        transcript = transcribe_chunks(
-            audio, processor, model, device, dtype, args.chunk_seconds
+def tokens_to_words(
+    tokenizer: Any,
+    token_ids: list[int],
+    timestamps: list[float],
+    chunk_offset: float,
+    chunk_end: float,
+) -> list[tuple[str, float, float]]:
+    """Group timestamped Whisper BPE tokens into ``(text, start, end)`` words."""
+    special_ids = set(tokenizer.all_special_ids)
+    pieces: list[tuple[str, float]] = []
+    for token_id, timestamp in zip(token_ids, timestamps):
+        if token_id in special_ids or not math.isfinite(timestamp):
+            continue
+        piece = tokenizer.decode(
+            [token_id], skip_special_tokens=True, clean_up_tokenization_spaces=False
         )
-    except RuntimeError as error:
-        print(f"Error: {error}", file=sys.stderr)
-        raise SystemExit(1) from error
+        if piece:
+            pieces.append((piece, chunk_offset + float(timestamp)))
 
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(transcript, encoding="utf-8")
-    elapsed = time.perf_counter() - started
-    print(f"Transcript: {transcript}")
-    print(f"Saved to: {output_path}")
-    print(f"Completed in {elapsed:.1f} seconds")
+    grouped: list[tuple[str, float, float]] = []
+    current_text = ""
+    current_start = chunk_offset
+    for piece, start in pieces:
+        # The Swiss German fine-tunes often emit "Technik.Frau" with no space
+        # after sentence punctuation; treat a capital after it as a new word.
+        sentence_break = current_text.endswith((".", "?", "!")) and piece[:1].isupper()
+        if (piece[:1].isspace() or sentence_break) and current_text.strip():
+            grouped.append((current_text.strip(), current_start, start))
+            current_text = ""
+        if not current_text:
+            current_start = start
+        current_text += piece
+    if current_text.strip():
+        grouped.append((current_text.strip(), current_start, chunk_end))
+    return [(text, start, max(start, end)) for text, start, end in grouped]
 
 
-if __name__ == "__main__":
-    main()
+def transcribe_words(
+    audio: np.ndarray,
+    processor,
+    model,
+    device: str,
+    dtype: torch.dtype,
+    chunk_seconds: float = 30.0,
+    language: str | None = "de",
+) -> list[tuple[str, float, float]]:
+    """Transcribe consecutive chunks into ``(text, start, end)`` words.
+
+    Word times come from cross-attention alignment (``return_token_timestamps``)
+    rather than predicted timestamp tokens, so decoding is the same greedy pass
+    as :func:`transcribe_chunks`. The Swiss German fine-tunes place timestamp
+    tokens seconds off and past the end of the audio; alignment does not.
+    """
+    chunk_size = int(chunk_seconds * SAMPLE_RATE)
+    total = max(1, (len(audio) + chunk_size - 1) // chunk_size)
+    words: list[tuple[str, float, float]] = []
+
+    for index, start in enumerate(range(0, len(audio), chunk_size), start=1):
+        chunk = audio[start : start + chunk_size]
+        inputs = processor(
+            chunk,
+            sampling_rate=SAMPLE_RATE,
+            return_attention_mask=True,
+            return_tensors="pt",
+        )
+        print(f"Transcribing chunk {index}/{total}...", flush=True)
+        with torch.inference_mode():
+            generated = model.generate(
+                inputs.input_features.to(device=device, dtype=dtype),
+                attention_mask=inputs.attention_mask.to(device),
+                language=language,
+                task="transcribe",
+                condition_on_prev_tokens=False,
+                return_token_timestamps=True,
+                return_dict_in_generate=True,
+                num_beams=1,
+            )
+        words.extend(
+            tokens_to_words(
+                processor.tokenizer,
+                generated["sequences"][0].detach().cpu().tolist(),
+                generated["token_timestamps"][0].detach().cpu().tolist(),
+                start / SAMPLE_RATE,
+                (start + len(chunk)) / SAMPLE_RATE,
+            )
+        )
+    return words

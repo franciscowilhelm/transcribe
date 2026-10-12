@@ -1,18 +1,40 @@
 #!/usr/bin/env python3
 """
-Video/Audio Transcription Script using Whisper.cpp
-Defaults to German and supports Whisper languages with GPU acceleration (Metal/CUDA)
+Transcribe audio/video files with Whisper.
+
+Two engines:
+  hf   (default) Hugging Face checkpoint, by default the Swiss German fine-tune
+       Flurin17/whisper-large-v3-turbo-swiss-german (Swiss German speech ->
+       Standard German text). Runs on CUDA, Intel XPU, Apple MPS, or CPU.
+  cpp  whisper.cpp (pywhispercpp) with the stock OpenAI models. Faster, and the
+       better choice for languages other than Swiss German. Metal, CUDA, CPU.
 """
 
-from pywhispercpp.model import Model, pw
+from __future__ import annotations
+
 import argparse
-import sys
-from pathlib import Path
-from tqdm import tqdm
-import time
+import json
+import os
 import platform
 import subprocess
-import os
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+from hf_transcribe import DEFAULT_MODEL as HF_DEFAULT_MODEL, SAMPLE_RATE, decode_audio
+from pywhispercpp.model import pw
+
+
+CPP_MODELS = ["tiny", "base", "small", "medium", "large", "large-v3", "turbo"]
+CPP_DEFAULT_MODEL = "large-v3"
+
+
+@dataclass
+class Segment:
+    start: float  # seconds
+    end: float  # seconds
+    text: str
 
 
 AUTO_LANGUAGE_VALUES = {
@@ -224,11 +246,10 @@ def check_nvidia_gpu():
             timeout=5
         )
         if result.returncode == 0 and result.stdout.strip():
-            gpu_names = result.stdout.strip().split("\n")
-            return True, gpu_names
+            return True
     except (FileNotFoundError, subprocess.TimeoutExpired):
         pass
-    return False, []
+    return False
 
 
 def check_metal_gpu():
@@ -236,154 +257,110 @@ def check_metal_gpu():
     return platform.system() == "Darwin" and platform.machine() == "arm64"
 
 
-def print_device_diagnostics(gpu_device: str = "auto"):
-    """Print diagnostics about GPU/Metal availability and usage."""
-    print("\n" + "="*60)
-    print("Device Diagnostics")
-    print("="*60)
-
-    # System info
-    print(f"Platform: {platform.system()} {platform.machine()}")
-    print(f"Python: {platform.python_version()}")
-
-    # Check available GPU options
-    has_metal = check_metal_gpu()
-    has_nvidia, nvidia_gpus = check_nvidia_gpu()
-
-    if has_metal:
-        print("✓ Metal GPU acceleration available (Apple Silicon)")
-    if has_nvidia:
-        print(f"✓ NVIDIA GPU(s) detected via CUDA:")
-        for gpu in nvidia_gpus:
-            print(f"  - {gpu}")
-
-    if not has_metal and not has_nvidia:
-        print("  No GPU acceleration detected (will use CPU)")
-
-    # Show selected device
-    if gpu_device == "auto":
-        if has_nvidia:
-            selected = "CUDA (NVIDIA GPU)"
-        elif has_metal:
-            selected = "Metal (Apple Silicon)"
-        else:
-            selected = "CPU"
-    else:
-        selected = gpu_device.upper()
-
-    print(f"\n→ Using: {selected}")
-
-    # Check PyWhisperCPP
-    try:
-        import pywhispercpp
-        print(f"✓ pywhispercpp installed")
-    except ImportError:
-        print("✗ pywhispercpp not found")
-
-    print("="*60 + "\n")
+def output_path_for(input_path: Path, suffix: str) -> Path:
+    """Place outputs next to the input file, e.g. ``talk.mp4`` -> ``talk_transcript.txt``."""
+    return input_path.with_name(f"{input_path.stem}{suffix}")
 
 
-def transcribe_file(
-    input_file: str,
-    model_name: str = "large-v3",
-    language: str = "de",
-    output_format: str = "txt",
-    add_timestamps: bool = False,
-    timestamp_interval: int = 30,
-    gpu_device: str = "auto"
-):
+def words_to_segments(
+    words: list[tuple[str, float, float]],
+    max_seconds: float = 7.0,
+    max_chars: int = 84,
+    max_gap: float = 1.0,
+) -> list[Segment]:
+    """Group timed words into subtitle-sized segments.
+
+    A segment ends after sentence punctuation, before a pause longer than
+    ``max_gap``, or before it would exceed ``max_seconds`` or ``max_chars``.
     """
-    Transcribe audio/video file to text.
+    segments: list[Segment] = []
+    current: list[tuple[str, float, float]] = []
 
-    Args:
-        input_file: Path to input audio/video file
-        model_name: Whisper model to use (tiny, base, small, medium, large, large-v3, turbo)
-        language: Whisper language code/name, or None for auto-detect
-        output_format: Output format (txt, srt, vtt, json)
-        add_timestamps: Add periodic timestamps to text output
-        timestamp_interval: Interval in seconds for timestamps (default: 30)
-        gpu_device: GPU device to use ('auto', 'cuda', 'metal', 'cpu')
+    def flush():
+        if current:
+            text = " ".join(word for word, _, _ in current)
+            segments.append(Segment(current[0][1], current[-1][2], text))
+            current.clear()
 
-    Note: GPU acceleration (CUDA for NVIDIA, Metal for Apple Silicon) when available
-    """
+    for word in words:
+        text, start, end = word
+        if current:
+            joined = len(" ".join(w for w, _, _ in current)) + 1 + len(text)
+            if (
+                start - current[-1][2] > max_gap
+                or end - current[0][1] > max_seconds
+                or joined > max_chars
+            ):
+                flush()
+        current.append(word)
+        if text.endswith((".", "?", "!")):
+            flush()
+    flush()
+    return segments
 
-    try:
-        language = normalize_language(language)
-    except ValueError as error:
-        print(f"Error: {error}")
-        sys.exit(1)
 
-    input_path = Path(input_file)
-    if not input_path.exists():
-        print(f"Error: File '{input_file}' not found")
-        sys.exit(1)
+def transcribe_hf(
+    audio,
+    model_id: str,
+    language: str | None,
+    device: str,
+    chunk_seconds: float,
+) -> list[Segment]:
+    """Transcribe with a Hugging Face Whisper checkpoint."""
+    from transformers import AutoProcessor
 
-    # Show device diagnostics
-    print_device_diagnostics(gpu_device)
+    from hf_transcribe import load_speech_model, select_device, transcribe_words
 
-    print(f"Loading Whisper model: {model_name}")
-    print("Note: First run will download the model (this may take a while)")
+    device, dtype = select_device("mps" if device == "metal" else device)
+    print(f"Loading {model_id} on {device} ({dtype})...")
+    processor = AutoProcessor.from_pretrained(model_id)
+    model = load_speech_model(model_id, device, dtype)
+    words = transcribe_words(
+        audio, processor, model, device, dtype, chunk_seconds, language
+    )
+    return words_to_segments(words)
 
-    # Determine which GPU to use
-    has_metal = check_metal_gpu()
-    has_nvidia, _ = check_nvidia_gpu()
 
-    if gpu_device.lower() == "auto":
-        # Auto-select: prefer NVIDIA CUDA, then Metal, then CPU
-        if has_nvidia:
-            use_gpu = "cuda"
-        elif has_metal:
-            use_gpu = "metal"
+def transcribe_cpp(
+    audio,
+    model_name: str,
+    language: str | None,
+    device: str,
+) -> list[Segment]:
+    """Transcribe with whisper.cpp."""
+    from pywhispercpp.model import Model
+
+    if device == "mps":
+        device = "metal"
+    if device == "auto":
+        if check_nvidia_gpu():
+            device = "cuda"
+        elif check_metal_gpu():
+            device = "metal"
         else:
-            use_gpu = "cpu"
-    else:
-        use_gpu = gpu_device.lower()
-
-    # Validate device selection
-    if use_gpu == "cuda" and not has_nvidia:
+            device = "cpu"
+    if device == "cuda" and not check_nvidia_gpu():
         print("✗ CUDA requested but no NVIDIA GPU detected. Falling back to CPU.")
-        use_gpu = "cpu"
-    elif use_gpu == "metal" and not has_metal:
+        device = "cpu"
+    elif device == "metal" and not check_metal_gpu():
         print("✗ Metal requested but not on Apple Silicon. Falling back to CPU.")
-        use_gpu = "cpu"
+        device = "cpu"
+    elif device == "xpu":
+        print("✗ whisper.cpp has no Intel XPU support here. Falling back to CPU.")
+        device = "cpu"
 
-    # Set environment variables and model parameters based on device
-    if use_gpu == "cuda":
-        print("✓ Using CUDA (NVIDIA GPU) acceleration")
+    if device == "cuda":
         os.environ["GGML_CUDA"] = "1"
-        model = Model(
-            model_name,
-            n_threads=8
-        )
-    elif use_gpu == "metal":
-        print("✓ Using Metal (Apple Silicon) acceleration")
+    elif device == "metal":
         os.environ["GGML_METAL"] = "1"
-        model = Model(
-            model_name,
-            n_threads=8
-        )
-    else:
-        print("→ Using CPU (no GPU acceleration)")
-        model = Model(
-            model_name,
-            n_threads=8
-        )
+    print(f"Loading whisper.cpp model {model_name} on {device}...")
+    model = Model(model_name, n_threads=8)
 
-    print(f"✓ Model loaded successfully")
-
-    print(f"\nTranscribing: {input_file}")
-    print(f"Language: {language if language else 'auto-detect'}")
-    print("="*60)
-
-    # Transcribe with progress tracking
-    start_time = time.time()
-
-    # pywhispercpp transcribe method with anti-loop fixes
-    # Solution 1: Force chunking to prevent stuck loops (disabled n_processors to avoid GPU hangs)
-    # Solution 2: Reduce context and add anti-loop decoding parameters
-    segments = model.transcribe(
-        str(input_path),
-        language=language if language else None,
+    # Anti-loop decoding settings: whisper.cpp otherwise tends to get stuck
+    # repeating a line on long files.
+    raw_segments = model.transcribe(
+        audio,
+        language=language,
         n_threads=6,             # Reduced from 8 to lower GPU stress
         # n_processors=4,        # DISABLED: Causes GPU hangs on long files with Metal
         no_context=True,         # Don't carry text context forever
@@ -393,113 +370,41 @@ def transcribe_file(
         logprob_thold=-1.0,      # Log probability threshold
         entropy_thold=2.4,       # Entropy threshold for detection
     )
-
-    elapsed_time = time.time() - start_time
-
-    # Diagnostic: Check for wrapper bugs or decoder loops
-    print("\n" + "="*60)
-    print("Segment Diagnostics:")
-    print(f"  Total segments: {len(segments)}")
-    print(f"  Unique segment objects: {len({id(s) for s in segments})}")
-    print(f"  Unique (t0,t1) pairs: {len({(s.t0,s.t1) for s in segments})}")
-    if len(segments) >= 50:
-        print(f"  Unique texts (last 50): {len({s.text.strip() for s in segments[-50:]})}")
-    else:
-        print(f"  Unique texts (all): {len({s.text.strip() for s in segments})}")
-    print("="*60)
-
-    # segments is a list of segment objects
-
-    # Prepare output filename
-    output_base = input_path.stem
-
-    print(f"\n✓ Transcription completed in {elapsed_time:.1f} seconds")
-    print(f"✓ Processed {len(segments)} segments")
-    print("="*60)
-
-    plain_text = " ".join([segment.text.strip() for segment in segments])
-
-    # Save in requested format
-    if output_format == "txt":
-        if add_timestamps:
-            # Build text with periodic timestamps
-            full_text = format_text_with_timestamps(segments, timestamp_interval)
-            output_file = f"{output_base}_transcript_timestamped.txt"
-        else:
-            # Build plain text
-            full_text = plain_text
-            output_file = f"{output_base}_transcript.txt"
-
-        with open(output_file, "w", encoding="utf-8") as f:
-            f.write(full_text)
-        print(f"\n✓ Transcript saved to: {output_file}")
-
-    elif output_format == "srt":
-        output_file = f"{output_base}_transcript.srt"
-        with open(output_file, "w", encoding="utf-8") as f:
-            f.write(format_as_srt(segments))
-        print(f"\n✓ SRT subtitles saved to: {output_file}")
-
-    elif output_format == "vtt":
-        output_file = f"{output_base}_transcript.vtt"
-        with open(output_file, "w", encoding="utf-8") as f:
-            f.write(format_as_vtt(segments))
-        print(f"\n✓ VTT subtitles saved to: {output_file}")
-
-    elif output_format == "json":
-        import json
-        output_file = f"{output_base}_transcript.json"
-        result = {
-            "text": plain_text,
-            "segments": [
-                {
-                    "id": i,
-                    "start": seg.t0,
-                    "end": seg.t1,
-                    "text": seg.text
-                }
-                for i, seg in enumerate(segments)
-            ],
-            "language": language
-        }
-        with open(output_file, "w", encoding="utf-8") as f:
-            json.dump(result, f, ensure_ascii=False, indent=2)
-        print(f"\n✓ JSON output saved to: {output_file}")
-
-    return segments
+    # pywhispercpp reports times in centiseconds.
+    return [
+        Segment(seg.t0 / 100.0, seg.t1 / 100.0, seg.text.strip())
+        for seg in raw_segments
+        if seg.text.strip()
+    ]
 
 
-def format_as_srt(segments):
+def format_as_srt(segments: list[Segment]) -> str:
     """Format segments as SRT subtitles."""
     srt_content = []
     for i, segment in enumerate(segments, start=1):
-        # pywhispercpp uses centiseconds (10ms units), not milliseconds
-        start = format_timestamp(segment.t0 / 100.0)
-        end = format_timestamp(segment.t1 / 100.0)
-        text = segment.text.strip()
-        srt_content.append(f"{i}\n{start} --> {end}\n{text}\n")
+        start = format_timestamp(segment.start)
+        end = format_timestamp(segment.end)
+        srt_content.append(f"{i}\n{start} --> {end}\n{segment.text}\n")
     return "\n".join(srt_content)
 
 
-def format_as_vtt(segments):
+def format_as_vtt(segments: list[Segment]) -> str:
     """Format segments as WebVTT subtitles."""
     vtt_content = ["WEBVTT\n"]
     for segment in segments:
-        # pywhispercpp uses centiseconds (10ms units), not milliseconds
-        start = format_timestamp(segment.t0 / 100.0)
-        end = format_timestamp(segment.t1 / 100.0)
-        text = segment.text.strip()
-        vtt_content.append(f"{start} --> {end}\n{text}\n")
+        start = format_timestamp(segment.start, decimal=".")
+        end = format_timestamp(segment.end, decimal=".")
+        vtt_content.append(f"{start} --> {end}\n{segment.text}\n")
     return "\n".join(vtt_content)
 
 
-def format_timestamp(seconds):
+def format_timestamp(seconds: float, decimal: str = ",") -> str:
     """Convert seconds to timestamp format (HH:MM:SS,mmm)."""
-    hours = int(seconds // 3600)
-    minutes = int((seconds % 3600) // 60)
-    secs = int(seconds % 60)
-    millis = int((seconds - int(seconds)) * 1000)
-    return f"{hours:02d}:{minutes:02d}:{secs:02d},{millis:03d}"
+    total_millis = round(seconds * 1000)
+    hours, rest = divmod(total_millis, 3_600_000)
+    minutes, rest = divmod(rest, 60_000)
+    secs, millis = divmod(rest, 1000)
+    return f"{hours:02d}:{minutes:02d}:{secs:02d}{decimal}{millis:03d}"
 
 
 def format_simple_timestamp(seconds):
@@ -513,63 +418,83 @@ def format_simple_timestamp(seconds):
         return f"[{minutes:02d}:{secs:02d}]"
 
 
-def format_text_with_timestamps(segments, interval_seconds=30):
-    """
-    Format segments as text with periodic timestamps.
-
-    Args:
-        segments: List of transcription segments
-        interval_seconds: Add timestamp every N seconds (default: 30)
-
-    Returns:
-        Formatted text with timestamps
-    """
+def format_text_with_timestamps(segments: list[Segment], interval_seconds=30) -> str:
+    """Format segments as text with a timestamp marker every ``interval_seconds``."""
     result = []
     next_timestamp_boundary = 0
     current_block = []
 
     for segment in segments:
-        segment_start = segment.t0 / 100.0  # Convert centiseconds to seconds
-        segment_text = segment.text.strip()
-
         # Check if we've passed one or more timestamp boundaries
-        while segment_start >= next_timestamp_boundary:
-            # Flush previous block if it has content
+        while segment.start >= next_timestamp_boundary:
             if current_block:
                 result.append(" ".join(current_block))
-                result.append("\n\n")  # Add spacing between timestamp blocks
+                result.append("\n\n")
                 current_block = []
-
-            # Add timestamp marker
             result.append(f"{format_simple_timestamp(next_timestamp_boundary)}\n")
-
-            # Move to next boundary
             next_timestamp_boundary += interval_seconds
 
-        # Add segment text to current block
-        current_block.append(segment_text)
+        current_block.append(segment.text)
 
-    # Flush remaining text
     if current_block:
         result.append(" ".join(current_block))
 
     return "".join(result).strip()
 
 
-def main():
+def render_output(
+    segments: list[Segment],
+    output_format: str,
+    add_timestamps: bool,
+    timestamp_interval: int,
+    language: str | None,
+    model: str,
+) -> tuple[str, str]:
+    """Return ``(file suffix, content)`` for the requested output format."""
+    plain_text = " ".join(segment.text for segment in segments)
+    if output_format == "txt":
+        if add_timestamps:
+            return "_transcript_timestamped.txt", format_text_with_timestamps(
+                segments, timestamp_interval
+            )
+        return "_transcript.txt", plain_text
+    if output_format == "srt":
+        return "_transcript.srt", format_as_srt(segments)
+    if output_format == "vtt":
+        return "_transcript.vtt", format_as_vtt(segments)
+    result = {
+        "text": plain_text,
+        "segments": [
+            {"id": i, "start": seg.start, "end": seg.end, "text": seg.text}
+            for i, seg in enumerate(segments)
+        ],
+        "language": language,
+        "model": model,
+    }
+    return "_transcript.json", json.dumps(result, ensure_ascii=False, indent=2)
+
+
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Transcribe audio/video files using Whisper.cpp with GPU acceleration (CUDA/Metal)"
+        description=(
+            "Transcribe audio/video files with Whisper. The default engine (hf) uses "
+            "the Swiss German fine-tune and writes Standard German; use --engine cpp "
+            "for whisper.cpp with the stock OpenAI models."
+        )
     )
+    parser.add_argument("input_file", nargs="?", help="Audio/video file supported by FFmpeg")
     parser.add_argument(
-        "input_file",
-        nargs="?",
-        help="Path to audio/video file"
+        "-e", "--engine",
+        default="hf",
+        choices=["hf", "cpp"],
+        help="hf: Hugging Face checkpoint (default); cpp: whisper.cpp",
     )
     parser.add_argument(
         "-m", "--model",
-        default="large-v3",
-        choices=["tiny", "base", "small", "medium", "large", "large-v3", "turbo"],
-        help="Whisper model to use (default: large-v3)"
+        help=(
+            f"hf: Hugging Face model ID (default: {HF_DEFAULT_MODEL}); "
+            f"cpp: one of {', '.join(CPP_MODELS)} (default: {CPP_DEFAULT_MODEL})"
+        ),
     )
     parser.add_argument(
         "-l", "--language",
@@ -577,55 +502,101 @@ def main():
         help=(
             "Whisper language code/name (e.g. de, en, es, french) or "
             "auto/none for auto-detect (default: de)"
-        )
+        ),
     )
     parser.add_argument(
         "--list-languages",
         action="store_true",
-        help="List transcription languages supported by whisper.cpp and exit"
+        help="List supported transcription languages and exit",
     )
     parser.add_argument(
         "-f", "--format",
         default="txt",
         choices=["txt", "srt", "vtt", "json"],
-        help="Output format (default: txt)"
+        help="Output format (default: txt)",
     )
     parser.add_argument(
         "-t", "--timestamps",
         action="store_true",
-        help="Add periodic timestamps to text output (only for txt format)"
+        help="Add periodic timestamps to text output (only for txt format)",
     )
     parser.add_argument(
         "--timestamp-interval",
         type=int,
         default=30,
-        help="Interval in seconds for timestamps (default: 30)"
+        help="Interval in seconds for timestamps (default: 30)",
     )
     parser.add_argument(
-        "-g", "--gpu",
+        "-d", "--device", "-g", "--gpu",
+        dest="device",
         default="auto",
-        choices=["auto", "cuda", "metal", "cpu"],
-        help="GPU device to use: auto (auto-detect), cuda (NVIDIA), metal (Apple Silicon), or cpu (default: auto)"
+        choices=["auto", "cpu", "cuda", "mps", "metal", "xpu"],
+        help="Compute device (default: auto). mps and metal are interchangeable.",
     )
+    parser.add_argument(
+        "--chunk-seconds",
+        type=float,
+        default=30.0,
+        help="hf engine: audio window length, at most 30 (default: 30)",
+    )
+    parser.add_argument("-o", "--output", help="Output file (default: next to the input)")
+    return parser
 
+
+def main():
+    parser = build_parser()
     args = parser.parse_args()
 
     if args.list_languages:
         print_supported_languages()
         return
-
     if not args.input_file:
         parser.error("input_file is required unless --list-languages is used")
 
-    transcribe_file(
-        args.input_file,
-        model_name=args.model,
-        language=args.language,
-        output_format=args.format,
-        add_timestamps=args.timestamps,
-        timestamp_interval=args.timestamp_interval,
-        gpu_device=args.gpu
+    input_path = Path(args.input_file)
+    if not input_path.is_file():
+        parser.error(f"input file not found: {input_path}")
+    if args.chunk_seconds <= 0 or args.chunk_seconds > 30:
+        parser.error("--chunk-seconds must be greater than 0 and no more than 30")
+    try:
+        language = normalize_language(args.language)
+    except ValueError as error:
+        parser.error(str(error))
+
+    if args.engine == "cpp":
+        model = args.model or CPP_DEFAULT_MODEL
+        if model not in CPP_MODELS:
+            parser.error(f"--engine cpp needs one of: {', '.join(CPP_MODELS)}")
+    else:
+        model = args.model or HF_DEFAULT_MODEL
+
+    print(f"Transcribing: {input_path}")
+    print(f"Engine: {args.engine} | Model: {model} | Language: {language or 'auto-detect'}")
+    started = time.perf_counter()
+    try:
+        audio = decode_audio(input_path)
+        if args.engine == "cpp":
+            segments = transcribe_cpp(audio, model, language, args.device)
+        else:
+            segments = transcribe_hf(
+                audio, model, language, args.device, args.chunk_seconds
+            )
+    except (RuntimeError, ValueError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        raise SystemExit(1) from error
+    elapsed = time.perf_counter() - started
+
+    suffix, content = render_output(
+        segments, args.format, args.timestamps, args.timestamp_interval, language, model
     )
+    output_path = Path(args.output) if args.output else output_path_for(input_path, suffix)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(content, encoding="utf-8")
+
+    duration = len(audio) / SAMPLE_RATE
+    speed = f" ({duration / elapsed:.1f}x real-time)" if elapsed > 0 else ""
+    print(f"\n✓ {len(segments)} segments in {elapsed:.1f} s{speed}")
+    print(f"✓ Saved to: {output_path}")
 
 
 if __name__ == "__main__":

@@ -17,14 +17,21 @@ from typing import Any, Iterable
 import numpy as np
 import torch
 from pywhispercpp.model import Model
-from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
+from transformers import AutoProcessor
 
-from hf_transcribe import SAMPLE_RATE, decode_audio, select_device
+from hf_transcribe import (
+    SAMPLE_RATE,
+    decode_audio,
+    load_speech_model,
+    select_device,
+    tokens_to_words,
+    transcribe_words,
+)
 
 
 DIARIZATION_MODEL = "pyannote/speaker-diarization-community-1"
 GRANITE_MODEL = "ibm-granite/granite-speech-4.1-2b-plus"
-FLIX_MODEL = "Flix-AI/flix-swissgerman-full"
+SWISS_GERMAN_MODEL = "Flurin17/whisper-large-v3-turbo-swiss-german"
 HF_CHUNK_SECONDS = 30.0
 GRANITE_CHUNK_SECONDS = 240.0
 GRANITE_TIMESTAMP_PROMPT = (
@@ -240,32 +247,11 @@ def hf_tokens_to_words(
     chunk_end: float,
 ) -> list[Word]:
     """Group timestamped Whisper BPE tokens into timestamped words."""
-    special_ids = set(tokenizer.all_special_ids)
-    pieces: list[tuple[str, float]] = []
-    for token_id, timestamp in zip(token_ids, timestamps):
-        if token_id in special_ids or not math.isfinite(timestamp):
-            continue
-        piece = tokenizer.decode(
-            [token_id], skip_special_tokens=True, clean_up_tokenization_spaces=False
-        )
-        if piece:
-            pieces.append((piece, chunk_offset + float(timestamp)))
-
-    grouped: list[tuple[str, float, float]] = []
-    current_text = ""
-    current_start = chunk_offset
-    for piece, start in pieces:
-        if piece[:1].isspace() and current_text.strip():
-            grouped.append((current_text.strip(), current_start, start))
-            current_text = ""
-        if not current_text:
-            current_start = start
-        current_text += piece
-    if current_text.strip():
-        grouped.append((current_text.strip(), current_start, chunk_end))
     return [
-        Word(index, text, start, max(start, end))
-        for index, (text, start, end) in enumerate(grouped)
+        Word(index, text, start, end)
+        for index, (text, start, end) in enumerate(
+            tokens_to_words(tokenizer, token_ids, timestamps, chunk_offset, chunk_end)
+        )
     ]
 
 
@@ -274,51 +260,15 @@ def hf_words(input_path: Path, model_id: str, device: str) -> tuple[list[Word], 
     hf_device = "mps" if device == "metal" else device
     hf_device, dtype = select_device(hf_device)
     processor = AutoProcessor.from_pretrained(model_id)
-    model = AutoModelForSpeechSeq2Seq.from_pretrained(
-        model_id,
-        dtype=dtype,
-        low_cpu_mem_usage=True,
-        use_safetensors=True,
-    ).to(hf_device)
-    model.eval()
+    model = load_speech_model(model_id, hf_device, dtype)
     audio = decode_audio(input_path)
-    chunk_size = int(HF_CHUNK_SECONDS * SAMPLE_RATE)
-    words: list[Word] = []
-    warnings: list[str] = []
-
-    for chunk_index, start in enumerate(range(0, len(audio), chunk_size), start=1):
-        chunk = audio[start : start + chunk_size]
-        offset = start / SAMPLE_RATE
-        end = (start + len(chunk)) / SAMPLE_RATE
-        inputs = processor(
-            chunk,
-            sampling_rate=SAMPLE_RATE,
-            return_attention_mask=True,
-            return_tensors="pt",
+    words = [
+        Word(index, text, start, end)
+        for index, (text, start, end) in enumerate(
+            transcribe_words(audio, processor, model, hf_device, dtype, HF_CHUNK_SECONDS)
         )
-        print(f"Transcribing ASR chunk {chunk_index}...", flush=True)
-        with torch.inference_mode():
-            generated = model.generate(
-                inputs.input_features.to(device=hf_device, dtype=dtype),
-                attention_mask=inputs.attention_mask.to(hf_device),
-                language="de",
-                task="transcribe",
-                condition_on_prev_tokens=False,
-                return_token_timestamps=True,
-                return_dict_in_generate=True,
-                num_beams=1,
-            )
-        chunk_words = hf_tokens_to_words(
-            processor.tokenizer,
-            generated["sequences"][0].detach().cpu().tolist(),
-            generated["token_timestamps"][0].detach().cpu().tolist(),
-            offset,
-            end,
-        )
-        for word in chunk_words:
-            word.id = len(words)
-            words.append(word)
-    return words, warnings
+    ]
+    return words, []
 
 
 def granite_timestamped_words(
@@ -608,7 +558,7 @@ def main() -> None:
     if args.model:
         model_name = args.model
     elif backend == "hf":
-        model_name = FLIX_MODEL
+        model_name = SWISS_GERMAN_MODEL
     elif backend == "granite":
         model_name = GRANITE_MODEL
     else:
