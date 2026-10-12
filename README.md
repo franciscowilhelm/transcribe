@@ -1,6 +1,15 @@
 # Whisper Video Transcription
 
-High-performance audio/video transcription using Whisper.cpp with GPU acceleration (Metal for Apple Silicon, CUDA for NVIDIA).
+High-performance audio/video transcription using Whisper, with GPU acceleration on
+Apple Silicon (Metal), NVIDIA (CUDA), and Intel Xe iGPUs (XPU).
+
+> **Branch note — `intel-igpu`.** This branch ports the pipeline from the original
+> Apple M4 / Metal setup to a Windows box with an Intel Core Ultra 7 255U (Xe-LPG
+> iGPU). Intel GPU support currently reaches `hf_transcribe.py` and
+> `fidelity_check.py` only; `transcribe.py`, `diarized_transcribe.py`,
+> `benchmark_swissdial.py`, and `translate.py` still fall back to CPU on Windows.
+> Open questions, measurements, and decisions are tracked in
+> [mds/OPEN_POINTS.md](mds/OPEN_POINTS.md).
 
 ## Quick Start
 
@@ -14,54 +23,103 @@ uv run format_transcript.py video_transcript_timestamped.txt
 # Done! You now have a formatted transcript with timestamps.
 ```
 
+## Scripts
+
+| Script | Purpose | GPU backends |
+|---|---|---|
+| `transcribe.py` | General transcription via whisper.cpp | Metal, CUDA, CPU |
+| `hf_transcribe.py` | Swiss German / Hugging Face Whisper checkpoints | Metal (MPS), CUDA, **XPU**, CPU |
+| `diarized_transcribe.py` | Two-speaker transcription with pyannote | Metal (MPS), CUDA, CPU |
+| `translate.py` | NLLB translation of text and SRT files | Metal (MPS), CPU |
+| `fidelity_check.py` | Backend/precision comparison harness | CPU, **XPU** |
+| `benchmark_swissdial.py` | Swiss German model WER benchmark | Metal (MPS), CUDA |
+| `format_transcript.py` | spaCy sentence segmentation of transcripts | — |
+| `extract_pptx.py` | Pull text out of PowerPoint decks | — |
+| `xpu_runtime.py` | Persistent Intel GPU kernel cache (imported, not run) | — |
+
 ## Features
 
-- **GPU Acceleration** - Metal (Apple Silicon M1/M2/M3/M4) or CUDA (NVIDIA)
+- **GPU Acceleration** - Metal (Apple Silicon M1/M2/M3/M4), CUDA (NVIDIA), or XPU (Intel Xe iGPU)
 - **Auto-detection** - Automatically detects and uses available GPU
-- **Fast Processing** - ~10.8x real-time speed (10 min audio in ~55 seconds on M4 Pro)
+- **Fast Processing** - ~10.8x real-time (10 min audio in ~55 s on M4 Pro); ~5.3x real-time on the Xe-LPG iGPU
+- **Persistent Intel kernel cache** - Removes the ~25 min one-off SYCL compilation cost on Intel GPUs
 - **Progress Tracking** - Real-time progress updates during transcription
 - **Device Diagnostics** - GPU detection and device information
 - **Multi-format Output** - TXT, SRT, VTT, JSON
 - **Multi-language Transcription** - German (default), English, and all languages exposed by whisper.cpp
+- **Swiss German fine-tunes** - Hugging Face checkpoints for dialect-to-Standard-German normalization
 - **NLLB Translation** - Translate text and SRT subtitles with cue-preserving output
 - **Periodic Timestamps** - Add timestamps at regular intervals (e.g., every 30 seconds)
 - **Intelligent Formatting** - Automatic sentence segmentation using NLP
+- **Fidelity harness** - Compare devices and dtypes against a CPU fp32 reference
 
 ## Prerequisites
 
-- **GPU Support:**
-  - Apple Silicon Mac (M1 or newer) for Metal acceleration, OR
-  - Linux/Windows with NVIDIA GPU and CUDA installed for CUDA acceleration
-- Python 3.13+
-- uv package manager
-- ffmpeg (for audio/video processing)
+- **Python 3.13** — pinned to `>=3.13,<3.14`. torch+xpu has no 3.14-compatible
+  `triton-xpu` on Windows, so 3.14 is not usable here.
+- **uv** package manager
+- **ffmpeg** (for audio/video processing)
+- **Accelerator** (optional but strongly recommended):
+  - Apple Silicon Mac (M1 or newer) for Metal/MPS, **or**
+  - NVIDIA GPU with CUDA installed, **or**
+  - Intel Arc / Xe iGPU with a current Intel graphics driver for XPU
+
+Dependency resolution is restricted to macOS and Windows (`[tool.uv] environments`
+in `pyproject.toml`). Linux is not currently solvable with this lock file.
 
 ## Installation
 
-1. Install dependencies:
 ```bash
 # Install uv if not already installed
 curl -LsSf https://astral.sh/uv/install.sh | sh
-
-# Install ffmpeg
-# macOS:
-brew install ffmpeg
-# Ubuntu/Debian:
-# sudo apt-get install ffmpeg
-
-# For NVIDIA GPU support, install CUDA:
-# Visit: https://developer.nvidia.com/cuda-downloads
-
-# Sync project dependencies
-uv sync
-
-# Optional: Install German spaCy model for format_transcript.py
-uv add https://github.com/explosion/spacy-models/releases/download/de_core_news_sm-3.8.0/de_core_news_sm-3.8.0-py3-none-any.whl
 ```
 
-The first run will automatically download the selected Whisper model (~3GB for large-v3). The first translation run will also download the selected NLLB model.
+```bash
+# Install ffmpeg (macOS)
+brew install ffmpeg
+```
 
-**Note:** The spaCy language model is only needed if you plan to use `format_transcript.py` for sentence formatting. Transcription supports many Whisper languages; sentence formatting currently supports German and English only.
+```bash
+# Install ffmpeg (Windows)
+winget install Gyan.FFmpeg
+```
+
+```bash
+# Sync project dependencies
+uv sync
+```
+
+`uv sync` handles the platform split automatically:
+
+- **macOS** pulls `mlx-audio` (Apple-silicon only) and the standard PyPI torch.
+- **Windows** pulls torch and torchaudio from Intel's `https://download.pytorch.org/whl/xpu`
+  index (PyPI torch on Windows is CPU-only), plus `openvino`, `openvino-genai`,
+  and `optimum-intel`.
+
+For NVIDIA GPU support, install the CUDA Toolkit from
+<https://developer.nvidia.com/cuda-downloads>.
+
+The German spaCy model is a project dependency (`de-core-news-sm`) and installs
+with `uv sync`. For English formatting, add its model as well:
+
+```bash
+uv add https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+```
+
+The first run downloads the selected Whisper model (~3 GB for large-v3). The first
+translation run downloads the selected NLLB model.
+
+Verify an Intel GPU is visible to torch:
+
+```bash
+uv run python -c "import torch; print(torch.xpu.is_available())"
+```
+
+### Tests
+
+```bash
+uv run pytest
+```
 
 ## Usage
 
@@ -154,7 +212,7 @@ Und das ist schon so ein erster Hinweis darauf, dass bei Arbeiten geht es...
 
 ### GPU Selection
 
-Choose which GPU to use (Metal, CUDA, or CPU):
+`transcribe.py` runs on whisper.cpp and offers Metal, CUDA, or CPU:
 
 ```bash
 # Auto-detect (default) - prefers NVIDIA CUDA > Metal > CPU
@@ -175,29 +233,141 @@ uv run transcribe.py lecture.mp4 -m large-v3 -l de -g cuda
 
 The script will display available GPUs and which device is being used during initialization.
 
-## Swiss German fine-tuned model
+**There is no Intel GPU path in whisper.cpp here** — on the Intel box `transcribe.py`
+runs on CPU. Use `hf_transcribe.py` with `--device xpu` for iGPU-accelerated work.
 
-For Swiss German speech with Standard German output, use the Hugging Face
-fine-tune `Flurin17/whisper-large-v3-turbo-swiss-german`:
+## Intel Xe iGPU (XPU) support
+
+Intel GPU acceleration goes through PyTorch's XPU backend, which is wired into
+`hf_transcribe.py` and `fidelity_check.py`.
+
+```bash
+# Auto-detect (CUDA > XPU > MPS > CPU)
+uv run hf_transcribe.py interview.wav
+```
+
+```bash
+# Force the Intel GPU
+uv run hf_transcribe.py interview.wav --device xpu
+```
+
+Three branch-specific behaviours are worth knowing about.
+
+**fp32 is the default on XPU**, unlike CUDA and MPS which default to fp16. Xe-LPG
+has no bf16 support and no XMX matrix units, so fp16 buys no matmul throughput. It
+measured *slower* than fp32 (7.07 s vs 5.66 s per 30 s window) and is the only
+configuration carrying a precision risk against a bf16 checkpoint.
+
+**Kernel compilation is cached persistently.** The first XPU inference compiles
+SYCL/oneDNN kernels from scratch — measured at 1524 s for fp32 before the first
+transcript appeared. `xpu_runtime.py` sets `SYCL_CACHE_PERSISTENT`/`SYCL_CACHE_DIR`
+and Intel's `NEO_CACHE_*` variables before torch loads, moving that cost from
+once-per-process to once-per-machine (1112 s → 12 s on the second run, for ~1.2 GB
+on disk).
+
+```bash
+# Cache location (default: ~/.cache/intel-gpu-kernels)
+export TRANSCRIBE_GPU_CACHE_DIR=/path/to/cache
+```
+
+`xpu_runtime.py` **must be imported before `torch`** — the SYCL runtime and Level
+Zero driver read those variables at initialisation. Any new entry point needs:
+
+```python
+import xpu_runtime  # noqa: F401  - must precede torch
+import torch
+```
+
+**Model loading stages through the checkpoint dtype.** `load_speech_model()` loads
+the weights in their native precision and widens on the device, rather than asking
+`from_pretrained` for fp32 directly — which would hold a full-width CPU copy and the
+device copy live at once. Peak process memory for whisper-large-v3: 12.48 GB →
+7.21 GB. The result is bit-identical, since bf16 widens to fp32 exactly.
+(`device_map="xpu"` — the idiomatic alternative — fails on this iGPU, where a single
+5.75 GiB allocation exceeds the Level Zero per-allocation limit despite 16 GiB free.)
+
+## Swiss German fine-tuned models
+
+For Swiss German speech with Standard German output:
 
 ```bash
 uv run hf_transcribe.py input.wav
 ```
 
+The default checkpoint is `Flurin17/whisper-large-v3-turbo-swiss-german`. The
+fidelity work on this branch targets `Flix-AI/flix-swissgerman-full`, a full
+whisper-large-v3 fine-tune published in bf16:
+
+```bash
+uv run hf_transcribe.py input.wav --model Flix-AI/flix-swissgerman-full
+```
+
 The first run downloads the model weights. The backend automatically uses CUDA,
-Apple Metal (MPS), or CPU, and accepts any audio/video format supported by
-FFmpeg. It is separate from `transcribe.py` because Hugging Face Safetensors
+Intel XPU, Apple Metal (MPS), or CPU, and accepts any audio/video format supported
+by FFmpeg. It is separate from `transcribe.py` because Hugging Face Safetensors
 weights cannot be loaded by whisper.cpp.
 
 Useful options:
 
 ```bash
+uv run hf_transcribe.py input.wav --device xpu
 uv run hf_transcribe.py input.wav --device mps
 uv run hf_transcribe.py input.wav -o transcript_swiss_model.txt
+uv run hf_transcribe.py input.wav --chunk-seconds 30
 ```
 
-The model is licensed CC BY-NC 4.0 and is intended to normalize Swiss German
-speech into Standard German rather than preserve dialect spelling.
+The Flurin17 model is licensed CC BY-NC 4.0. Both fine-tunes are intended to
+normalize Swiss German speech into Standard German rather than preserve dialect
+spelling.
+
+**Known limitation:** audio is sliced into hard 30 s windows with no overlap or
+stride, so roughly half the cuts land mid-word. Over a 1 h interview that is ~120
+boundaries and an estimated ~2 % WER floor — larger than any measured precision
+effect. See section A1 of [mds/OPEN_POINTS.md](mds/OPEN_POINTS.md).
+
+## Fidelity checking
+
+`fidelity_check.py` compares transcription backends on identical audio using
+**CPU fp32 as the reference**, and scores every other configuration by how far its
+transcript drifts from it. That is far more sensitive than scoring against a short
+ground-truth transcript.
+
+```bash
+# Compare cpu-fp32, xpu-fp32, and xpu-fp16 over a directory of clips
+uv run fidelity_check.py tests/swiss-dial-samples --limit 12
+```
+
+```bash
+# One configuration only
+uv run fidelity_check.py clips/ --configs cpu-fp32 xpu-fp32
+```
+
+```bash
+# Also score against ground-truth transcripts
+uv run fidelity_check.py clips/ --reference-dir groundtruth/ --output benchmarks/fidelity.json
+```
+
+Each configuration runs in a **separate process** by default. PyTorch's CPU
+allocator caches freed blocks rather than returning them to the OS, so several fp32
+copies of a 1.55 B model in one process stack ~6 GB each and distort the timings of
+whichever runs last. `--in-process` disables the isolation.
+
+The report has three sections: speed (per padded 30 s window, plus the first-window
+compilation cost), drift from `cpu-fp32`, and WER against ground truth when a
+`--reference-dir` is given. Full results are written to `benchmarks/fidelity.json`.
+
+Pilot results (12 SwissDial clips, `Flix-AI/flix-swissgerman-full`):
+
+| config | steady/window | RTF | vs realtime | est. per 1 h | drift from cpu-fp32 |
+|---|---|---|---|---|---|
+| cpu-fp32 | 12.42 s | 0.414 | 2.4× | ~25 min | reference |
+| xpu-fp32 | 5.66 s | 0.189 | 5.3× | ~11 min | 0 edits / 130 words, 12/12 identical |
+| xpu-fp16 | 7.07 s | 0.236 | 4.2× | ~14 min | 0 edits / 130 words, 12/12 identical |
+
+Treat the fidelity result as **provisional**: greedy decoding is discrete, the clips
+are 2–6 s of read speech that never cross a 30 s boundary, and n = 12. Ground-truth
+WER from this harness also needs a number/punctuation normalizer before it means
+anything. See sections B1c and D of [mds/OPEN_POINTS.md](mds/OPEN_POINTS.md).
 
 ## Two-speaker transcription
 
@@ -233,9 +403,7 @@ The default `auto` backend uses the Swiss German Hugging Face fine-tune for
 `--backend cpp` or `--backend hf`. Add optional display names like this:
 
 ```bash
-uv run diarized_transcribe.py interview.mp3 --language de \
-  --speaker-name SPEAKER_00=Anna \
-  --speaker-name SPEAKER_01=Ben
+uv run diarized_transcribe.py interview.mp3 --language de --speaker-name SPEAKER_00=Anna --speaker-name SPEAKER_01=Ben
 ```
 
 Each run writes `<name>_diarized.json`, `<name>_diarized.txt`, and
@@ -244,9 +412,10 @@ retains every word timestamp, primary speaker, detected overlap, and alternate
 active speaker.
 
 On Apple Silicon, ASR and diarization use Metal/MPS. On an NVIDIA system, both
-stages use CUDA. The Community-1 model runs locally after
-its first download. Use `--help` to see device, model, output-directory, and
-speaker-count overrides.
+stages use CUDA. **On the Intel box this script has no XPU path yet and runs on
+CPU** — `--device` accepts `auto`, `cpu`, `metal`, and `cuda` only. The Community-1
+model runs locally after its first download. Use `--help` to see device, model,
+output-directory, and speaker-count overrides.
 
 ## Translation
 
@@ -267,16 +436,25 @@ Useful options:
 ```bash
 # Explicit language codes (German to English is the default)
 uv run translate.py --input lecture_de.srt --output lecture_en.srt --src-lang deu_Latn --tgt-lang eng_Latn
+```
 
+```bash
 # Force CPU instead of auto-selecting MPS on Apple Silicon
 uv run translate.py "Arbeitsengagement ist ein zentrales Konstrukt" --device cpu
+```
 
+```bash
 # Adjust subtitle line wrapping; use 0 to disable wrapping
 uv run translate.py --input lecture_de.srt --output lecture_en.srt --srt-wrap-width 48
+```
 
+```bash
 # Adjust how many subtitle cues or text lines are translated per model call
 uv run translate.py --input lecture_de.srt --output lecture_en.srt --batch-size 2
 ```
+
+`translate.py` supports `auto`, `mps`, and `cpu` only — there is no XPU or CUDA
+branch, so it runs on CPU on the Intel box.
 
 For `.srt` input, the translator keeps each cue boundary intact: it preserves the original cue index and timestamp line, joins forced source line breaks within the cue before translation, then wraps translated text for subtitles. It does not merge text across cue boundaries.
 
@@ -302,12 +480,10 @@ uv run format_transcript.py transcript.txt -l en
 uv run format_transcript.py transcript.txt --no-timestamps
 ```
 
-**Setup (first time only):**
-```bash
-# Install German NLP model
-uv add https://github.com/explosion/spacy-models/releases/download/de_core_news_sm-3.8.0/de_core_news_sm-3.8.0-py3-none-any.whl
+**Setup:** the German model ships as a project dependency and installs with
+`uv sync`. For English:
 
-# Or English NLP model
+```bash
 uv add https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
 ```
 
@@ -347,11 +523,19 @@ Herzlich willkommen zur Vorlesung Arbeitsorganisationspsychologie Teil 2.
 
 ## Performance
 
-**Benchmarks on Apple M4 Pro:**
+**Apple M4 Pro — whisper.cpp / Metal, large-v3:**
 - 10-minute audio: ~55 seconds (~10.8x real-time)
 - 60-minute audio: ~5-6 minutes
-- Model memory: ~3GB on GPU (large-v3)
-- GPU utilization: Uses Metal acceleration automatically
+- Model memory: ~3GB on GPU
+
+**Intel Core Ultra 7 255U, Xe-LPG iGPU — `hf_transcribe.py`, whisper-large-v3 fine-tune:**
+- `xpu-fp32`: 5.66 s per padded 30 s window (~5.3x real-time, ~11 min per hour of audio)
+- `cpu-fp32`: 12.42 s per window (~2.4x real-time, ~25 min per hour)
+- Peak process memory: ~7.2 GB at fp32 with staged loading
+- A cold kernel cache adds ~18 min of one-off compilation on the first window; ~12 s once warm
+
+Short clips make raw real-time factors look worse than they are: Whisper pads every
+input to a full 30 s window, so per-window cost is the comparable figure.
 
 ## Supported File Formats
 
@@ -364,42 +548,50 @@ All audio/video formats supported by ffmpeg:
 ### Basic Transcription
 
 ```bash
-# Transcribe a 60-minute German lecture
 uv run transcribe.py "./lectures/introduction.mp4" -m large-v3 -l de -f txt
-
-# Output: introduction_transcript.txt
-# Processing time: ~5-6 minutes on M4 Pro
 ```
+
+Output: `introduction_transcript.txt`. Processing time for a 60-minute lecture:
+~5-6 minutes on M4 Pro.
 
 ### Complete Pipeline with Timestamps and Formatting
 
 ```bash
 # Step 1: Transcribe with timestamps every 30 seconds
 uv run transcribe.py "./lecture.mp4" -m large-v3 -l de -f txt -t
+```
 
-# Output: lecture_transcript_timestamped.txt
-# Contains: timestamps every 30s + continuous text
-
+```bash
 # Step 2: Format with line breaks after each sentence
 uv run format_transcript.py lecture_transcript_timestamped.txt
+```
 
-# Output: lecture_transcript_timestamped_formatted.txt
-# Contains: timestamps + one sentence per line
+Result: `lecture_transcript_timestamped_formatted.txt`, with timestamps every 30 s
+and one sentence per line.
+
+### Swiss German interview on the Intel iGPU
+
+```bash
+# Warm the kernel cache once with a short clip
+uv run hf_transcribe.py sample.wav --device xpu --model Flix-AI/flix-swissgerman-full
+```
+
+```bash
+# Then run the real audio
+uv run hf_transcribe.py interview.wav --device xpu --model Flix-AI/flix-swissgerman-full -o interview.txt
 ```
 
 ### Quick Processing for Long Videos
 
 ```bash
-# Use medium model for faster processing (still excellent quality)
 uv run transcribe.py "./3hour_lecture.mp4" -m medium -l de -f txt -t --timestamp-interval 60
-uv run format_transcript.py 3hour_lecture_transcript_timestamped.txt
-
-# Processing time: ~15-20 minutes on M4 Pro (vs ~30-35 min with large-v3)
 ```
+
+Processing time: ~15-20 minutes on M4 Pro, versus ~30-35 min with large-v3.
 
 ## Device Diagnostics
 
-The script automatically displays GPU information on startup:
+`transcribe.py` displays GPU information on startup:
 
 **On Apple Silicon:**
 ```
@@ -430,19 +622,14 @@ Python: 3.13.0
 ============================================================
 ```
 
-During transcription, the script will show:
-- Selected GPU device
-- Model memory allocation
-- Transcription speed and elapsed time
+`hf_transcribe.py` and `fidelity_check.py` print the selected device and dtype
+instead, e.g. `Loading Flix-AI/flix-swissgerman-full on xpu (torch.float32)...`.
 
 ## Monitor GPU Usage
 
-While transcribing, monitor GPU usage in another terminal:
-```bash
-sudo powermetrics --samplers gpu_power -i 1000
-```
-
-Or use Activity Monitor: `Window > GPU History`
+- **macOS:** `sudo powermetrics --samplers gpu_power -i 1000`, or Activity Monitor → `Window > GPU History`
+- **Windows / Intel:** Task Manager → Performance → GPU, or `xpu-smi` if installed
+- **NVIDIA:** `nvidia-smi -l 1`
 
 ## Troubleshooting
 
@@ -450,18 +637,43 @@ Or use Activity Monitor: `Window > GPU History`
 ```bash
 brew install ffmpeg
 ```
+```bash
+winget install Gyan.FFmpeg
+```
 
 **Model download fails:**
 - Check internet connection
 - Ensure sufficient disk space (~3GB for large-v3)
-- Models are cached in: `~/Library/Application Support/pywhispercpp/models/`
+- whisper.cpp models are cached in `~/Library/Application Support/pywhispercpp/models/`
+  (macOS) or `%LOCALAPPDATA%\pywhispercpp\pywhispercpp\models` (Windows)
+- Hugging Face checkpoints go to the shared HF cache (`~/.cache/huggingface`, or
+  `%USERPROFILE%\.cache\huggingface`)
 
 **Slow performance:**
-- Verify GPU is detected in device diagnostics
-- For Metal: Ensure it shows "✓ Metal GPU acceleration available"
-- For CUDA: Ensure it shows "✓ NVIDIA GPU(s) detected"
+- Verify the GPU is detected in device diagnostics
 - Use a smaller model (medium, small) for faster processing
 - Close other GPU-intensive applications
+
+**First XPU run takes 20+ minutes before any output:**
+- This is one-off SYCL/oneDNN kernel compilation, not a hang. It is cached; the
+  second run reaches the first transcript in ~12 s.
+- If it happens on *every* run, the entry point is importing `torch` without
+  importing `xpu_runtime` first, so the cache variables are never applied.
+- Check the cache is growing — `~/.cache/intel-gpu-kernels` should reach ~1.2 GB.
+
+**XPU not detected:**
+```bash
+uv run python -c "import torch; print(torch.__version__, torch.xpu.is_available())"
+```
+- The version should carry an `+xpu` suffix on Windows; if not, torch came from
+  PyPI instead of Intel's index — re-run `uv sync`
+- Update the Intel graphics driver
+- Fall back with `--device cpu`
+
+**XPU out of memory during load:**
+- Loading is already staged through the checkpoint dtype to halve peak memory
+- Avoid `device_map`; it triggers a single oversized allocation that Level Zero rejects
+- Use `--device cpu` for the reference run
 
 **CUDA not detected on NVIDIA system:**
 - Ensure CUDA Toolkit is installed: https://developer.nvidia.com/cuda-downloads
@@ -469,35 +681,33 @@ brew install ffmpeg
 - Force CUDA usage: `uv run transcribe.py video.mp4 -g cuda`
 - If it still fails, fall back to CPU: `uv run transcribe.py video.mp4 -g cpu`
 
-**GPU memory issues:**
-- Try a smaller model (medium, small, base)
-- Reduce other GPU workload
-- Use `nvidia-smi` or Activity Monitor to check GPU utilization
-
 **Import errors:**
 ```bash
-uv sync  # Re-sync dependencies
+uv sync
 ```
 
 **format_transcript.py errors:**
 ```bash
-# If you get "Can't find model 'de_core_news_sm'" error:
-uv add https://github.com/explosion/spacy-models/releases/download/de_core_news_sm-3.8.0/de_core_news_sm-3.8.0-py3-none-any.whl
-
-# For English:
 uv add https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
 ```
 
 ## Technical Details
 
-- **Backend:** Whisper.cpp with GPU acceleration (Metal/CUDA)
-- **Python bindings:** pywhispercpp
+- **Backends:**
+  - whisper.cpp via pywhispercpp (`transcribe.py`) — GGML models, Metal/CUDA
+  - Hugging Face Transformers (`hf_transcribe.py`, `diarized_transcribe.py`,
+    `fidelity_check.py`) — Safetensors models, MPS/CUDA/XPU
 - **GPU frameworks:**
   - Metal Performance Shaders (MPS) for Apple Silicon
   - CUDA for NVIDIA GPUs
+  - SYCL / Level Zero via `torch.xpu` for Intel Xe iGPUs
 - **Audio processing:** ffmpeg
-- **Model format:** GGML quantized models
-- **Translation:** Hugging Face Transformers with direct NLLB seq2seq generation, using MPS on Apple Silicon when available
+- **Diarization:** pyannote speaker-diarization-community-1, run locally
+- **Translation:** Hugging Face Transformers with direct NLLB seq2seq generation
 - **NLP processing:** spaCy with language-specific models
-- **Sentence detection:** Statistical models trained on German/English corpora
-- **GPU detection:** nvidia-smi for CUDA, system architecture check for Metal
+- **GPU detection:** `nvidia-smi` for CUDA, `torch.xpu.is_available()` for Intel,
+  system architecture check for Metal
+- **Known platform split:** the lock file resolves transformers 5.5.4 on Windows
+  (`optimum-intel` pins `<5.6`) and 5.14.1 on macOS. Generation behaviour can differ
+  between minor versions, so keep fidelity comparisons within one platform until
+  this is unified — see section B3 of [mds/OPEN_POINTS.md](mds/OPEN_POINTS.md).
