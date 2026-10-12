@@ -32,7 +32,7 @@ This writes `interview_transcript.txt` next to the input. Add `-f srt` for subti
 | `benchmark_swissdial.py` | Swiss German model WER benchmark (Whisper and Cohere) | MPS, CUDA |
 | `hf_transcribe.py` | Hugging Face backend library (imported, not run) | — |
 | `diarization.py` | pyannote speaker labelling for `--speakers` (imported, not run) | — |
-| `cohere_engine.py` | Cohere Transcribe engine for the benchmark (imported, not run) | — |
+| `cohere_engine.py` | Cohere Transcribe engine for `-e cohere` (imported, not run) | — |
 | `granite_engine.py` | Granite Speech Plus engine for `-e granite` (imported, not run) | — |
 | `xpu_runtime.py` | Persistent Intel GPU kernel cache (imported, not run) | — |
 
@@ -106,16 +106,17 @@ uv run pytest
 
 ## Usage
 
-`transcribe.py` has two engines:
+`transcribe.py` has three main engines:
 
-| | `--engine hf` (default) | `--engine cpp` |
-|---|---|---|
-| Model | `Flurin17/whisper-large-v3-turbo-swiss-german` (any HF Whisper ID via `-m`) | whisper.cpp `large-v3` (`tiny` … `turbo` via `-m`) |
-| Best for | Swiss German speech → Standard German | Standard German, English, other languages |
-| Devices | MPS, CUDA, XPU, CPU | Metal, CUDA, CPU |
-| Speed (M4 Pro, 4 min file) | ~21x real-time | ~12x real-time |
+| | `--engine hf` (default) | `--engine cohere` | `--engine cpp` |
+|---|---|---|---|
+| Model | `Flurin17/whisper-large-v3-turbo-swiss-german` (any HF Whisper ID via `-m`) | `Flurin17/cohere-transcribe-swiss-german` | whisper.cpp `large-v3` (`tiny` … `turbo` via `-m`) |
+| Best for | Swiss German speech → Standard German | Swiss German speech → Standard German | Standard German, English, other languages |
+| Word times | aligned from attention | estimated within each turn/chunk | whisper.cpp token times |
+| Devices | MPS, CUDA, XPU, CPU | MPS, CUDA, CPU | Metal, CUDA, CPU |
+| Speed (M4 Pro, 5 min interview) | ~21x real-time | ~22x; ~8x with `--speakers` | ~12x real-time |
 
-Both engines share every other option:
+All engines share every other option:
 
 ```bash
 # Swiss German -> Standard German text (default engine)
@@ -144,6 +145,11 @@ uv run transcribe.py lecture.mp4 -e cpp -l de
 
 ```bash
 uv run transcribe.py lecture.mp4 -e cpp -l en -m turbo
+```
+
+```bash
+# Swiss German with the Cohere Transcribe fine-tune instead of Whisper
+uv run transcribe.py interview.mp4 -e cohere --speakers 2
 ```
 
 ```bash
@@ -176,7 +182,20 @@ Wie ist die Arbeit der Organisationspsychologie? Okay, grüßt miteinander...
 Eine Art wie man sich vorstellen kann, was Arbeit eigentlich für eine Rolle spielt...
 ```
 
-### Notes on the Swiss German model
+### Notes on the Cohere engine
+
+- Cohere Transcribe is not a Whisper derivative and emits no timestamps, so times
+  come from the audio it is given: with `--speakers`, every diarized speaker turn
+  is transcribed on its own, so speakers and turn boundaries come straight from
+  pyannote; without, the audio is cut at the quietest point near every 35 s.
+  Word times inside a turn or chunk are spread by word length. That is good
+  enough to split subtitle cues, but not for word-exact timing.
+- Transcribing turn by turn picks up short backchannels ("Mhm.", "Ja.") as their
+  own turns. Very short turns occasionally come back as a guessed word or two.
+- No language detection: `-l` must name the language (default `de`).
+- Licensed CC BY-NC 4.0, like the Whisper fine-tune. 4.1 GB download.
+
+### Notes on the Swiss German Whisper model
 
 - It normalizes Swiss German into Standard German rather than preserving dialect
   spelling. It is licensed CC BY-NC 4.0.
@@ -253,9 +272,8 @@ uv run benchmark_swissdial.py --models flurin cohere --limit 3
 ```
 
 `cohere` is `Flurin17/cohere-transcribe-swiss-german`, a Cohere Transcribe
-fine-tune rather than a Whisper derivative (4.1 GB download). It is benchmark-only
-for now: it has no timestamps, so it cannot yet drive subtitles or `--speakers`.
-The scoring does not normalize numbers, so "3 zu 2" against a reference "drei zu
+fine-tune rather than a Whisper derivative (4.1 GB download); see "Notes on the
+Cohere engine". The scoring does not normalize numbers, so "3 zu 2" against a reference "drei zu
 zwei" counts as two errors for every model.
 
 ## Fidelity checking

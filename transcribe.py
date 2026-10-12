@@ -473,22 +473,38 @@ def render_output(
     return "_transcript.json", json.dumps(result, ensure_ascii=False, indent=2)
 
 
+def cohere_speaker_words(
+    transcriber, audio, exclusive, language: str, speaker_names: dict[str, str]
+) -> list[diarization.Word]:
+    """Transcribe each diarized speaker turn separately with Cohere.
+
+    Speakers and turn times come straight from diarization; word times inside a
+    turn are spread estimates (see cohere_engine).
+    """
+    from cohere_engine import speaker_spans
+
+    spans = speaker_spans(exclusive)
+    words: list[diarization.Word] = []
+    for index, (start, end, speaker) in enumerate(spans, start=1):
+        print(f"Transcribing turn {index}/{len(spans)} ({speaker})...", flush=True)
+        for text, word_start, word_end in transcriber.transcribe_span(audio, start, end, language):
+            words.append(
+                diarization.Word(
+                    len(words), text, word_start, word_end, speaker,
+                    speaker_names.get(speaker),
+                )
+            )
+    return words
+
+
 def render_speaker_output(
-    words: list[tuple[str, float, float]],
+    labelled: list[diarization.Word],
+    exclusive,
+    regular,
     output_format: str,
-    num_speakers: int | None,
-    speaker_names: dict[str, str],
-    device: str,
-    audio,
     metadata: dict,
 ) -> tuple[str, str, list[str]]:
-    """Diarize, label words with speakers, and render. Returns (suffix, content, warnings)."""
-    exclusive, regular = diarization.run_diarization(
-        audio, num_speakers, diarization.choose_diarization_device(device)
-    )
-    labelled = diarization.assign_speakers(
-        diarization.words_from_tuples(words), exclusive, regular, speaker_names
-    )
+    """Group speaker-labelled words into turns and render. Returns (suffix, content, warnings)."""
     turns = diarization.merge_turns(labelled)
     warnings = []
     unassigned = sum(word.speaker == "UNKNOWN" for word in labelled)
@@ -506,8 +522,6 @@ def render_speaker_output(
         return "_transcript.srt", diarization.render_srt(turns, labelled), warnings
     if output_format == "vtt":
         return "_transcript.vtt", diarization.render_vtt(turns, labelled), warnings
-    metadata = {**metadata, "diarization_model": diarization.DIARIZATION_MODEL,
-                "num_speakers": num_speakers, "speaker_names": speaker_names}
     content = diarization.render_json(metadata, labelled, turns, exclusive, regular)
     return "_transcript.json", content, warnings
 
@@ -538,10 +552,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "-e", "--engine",
         default="hf",
-        choices=["hf", "cpp", "granite"],
+        choices=["hf", "cpp", "cohere", "granite"],
         help=(
-            "hf: Hugging Face checkpoint (default); cpp: whisper.cpp; "
-            "granite: Granite Speech Plus via MLX (Apple Silicon only)"
+            "hf: Hugging Face Whisper checkpoint (default); cpp: whisper.cpp; "
+            "cohere: Cohere Transcribe Swiss German fine-tune (word times are "
+            "estimates within each turn/chunk); granite: Granite Speech Plus via "
+            "MLX (Apple Silicon only)"
         ),
     )
     parser.add_argument(
@@ -645,6 +661,12 @@ def main():
         model = args.model or CPP_DEFAULT_MODEL
         if model not in CPP_MODELS:
             parser.error(f"--engine cpp needs one of: {', '.join(CPP_MODELS)}")
+    elif args.engine == "cohere":
+        from cohere_engine import COHERE_MODEL
+
+        if language is None:
+            parser.error("--engine cohere has no language detection; pass -l (e.g. -l de)")
+        model = args.model or COHERE_MODEL
     elif args.engine == "granite":
         from granite_engine import GRANITE_MODEL
 
@@ -660,7 +682,25 @@ def main():
     warnings: list[str] = []
     try:
         audio = decode_audio(input_path)
-        if args.engine == "cpp":
+        if diarize:
+            exclusive, regular = diarization.run_diarization(
+                audio, num_speakers, diarization.choose_diarization_device(args.device)
+            )
+
+        if args.engine == "cohere":
+            from cohere_engine import CohereTranscriber
+            from hf_transcribe import select_device
+
+            device, dtype = select_device("mps" if args.device == "metal" else args.device)
+            print(f"Loading {model} on {device} ({dtype})...")
+            transcriber = CohereTranscriber(model, device, dtype)
+            if diarize:
+                labelled = cohere_speaker_words(
+                    transcriber, audio, exclusive, language, speaker_names
+                )
+            else:
+                timed = transcriber.transcribe_span(audio, 0.0, len(audio) / SAMPLE_RATE, language)
+        elif args.engine == "cpp":
             timed = transcribe_cpp(audio, model, language, args.device, word_level=diarize)
         elif args.engine == "granite":
             from granite_engine import granite_words
@@ -672,18 +712,28 @@ def main():
             )
 
         if diarize:
+            if args.engine != "cohere":
+                labelled = diarization.assign_speakers(
+                    diarization.words_from_tuples(timed), exclusive, regular, speaker_names
+                )
             metadata = {
                 "input_file": input_path.name,
                 "duration_seconds": len(audio) / SAMPLE_RATE,
                 "engine": args.engine,
                 "model": model,
                 "language": language,
+                "word_times": (
+                    "spread within each diarized turn" if args.engine == "cohere"
+                    else "aligned"
+                ),
+                "diarization_model": diarization.DIARIZATION_MODEL,
+                "num_speakers": num_speakers,
+                "speaker_names": speaker_names,
             }
             suffix, content, warnings = render_speaker_output(
-                timed, args.format, num_speakers, speaker_names, args.device,
-                audio, metadata,
+                labelled, exclusive, regular, args.format, metadata
             )
-            count = f"{len(timed)} words"
+            count = f"{len(labelled)} words"
         else:
             if args.engine == "cpp":
                 segments = [Segment(start, end, text) for text, start, end in timed]
