@@ -335,3 +335,23 @@ actionable than a single pooled number.
 The corpus is read prompts. Spontaneous interview speech has disfluencies,
 overlap, varied distance from the microphone and background noise. Use it for
 regression checks, not for predicting interview accuracy.
+
+---
+
+## E. Audio preprocessing — to do, not started
+
+There is no processing of the original recording yet: every engine gets the
+raw file, only decoded and resampled to 16 kHz mono by ffmpeg. Candidates:
+
+- noise reduction / speech enhancement (e.g. DeepFilterNet, ffmpeg `afftdn`/`arnndn`)
+- loudness normalization (ffmpeg `loudnorm`), useful when one speaker is far
+  from the microphone
+- high-pass filtering of rumble and handling noise
+- voice activity detection to skip long silences
+
+Open whether any of this helps. Whisper-family models are trained on noisy
+audio, and enhancement can introduce artefacts that raise WER rather than
+lower it. Decide only after measuring: run the same interview raw and
+preprocessed through `transcribe.py` (and `--speakers`, since diarization may
+react differently) and compare against a checked reference transcript.
+Depends on the checked ground-truth transcripts (see D4/D5).
