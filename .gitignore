@@ -39,3 +39,6 @@ checkpoints/
 *.ckpt
 *.pt
 *.pth
+
+# bachelor project files
+ba_tempfiles/
