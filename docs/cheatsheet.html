@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transcribe Cheatsheet</title>
+<style>
+  :root {
+    --bg: #fbfaf7;
+    --surface: #ffffff;
+    --text: #1d1d1b;
+    --muted: #6b6a66;
+    --faint: #9a9993;
+    --border: #e4e2dc;
+    --accent: #1f4e79;
+    --accent-soft: #e8eff6;
+    --speaker-b: #8a3b12;
+    --code-bg: #f3f1ec;
+    --warn: #8a5a00;
+    --warn-soft: #fbf3e2;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Helvetica, Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #161615;
+      --surface: #1f1f1d;
+      --text: #ecebe6;
+      --muted: #a9a8a2;
+      --faint: #77766f;
+      --border: #34332f;
+      --accent: #8db8e0;
+      --accent-soft: #1d2a36;
+      --speaker-b: #e09a6f;
+      --code-bg: #262624;
+      --warn: #e2b55a;
+      --warn-soft: #2b2416;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #161615;
+    --surface: #1f1f1d;
+    --text: #ecebe6;
+    --muted: #a9a8a2;
+    --faint: #77766f;
+    --border: #34332f;
+    --accent: #8db8e0;
+    --accent-soft: #1d2a36;
+    --speaker-b: #e09a6f;
+    --code-bg: #262624;
+    --warn: #e2b55a;
+    --warn-soft: #2b2416;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.55 var(--sans);
+  }
+  main { max-width: 1040px; margin: 0 auto; padding: 40px 16px 64px; }
+  header { margin-bottom: 32px; }
+  h1 { font-size: 28px; line-height: 1.2; margin: 0 0 6px; letter-spacing: -0.01em; }
+  .lede { color: var(--muted); margin: 0; max-width: 60ch; }
+  h2 {
+    font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--muted); margin: 40px 0 14px; font-weight: 600;
+  }
+  h3 { font-size: 16px; margin: 0 0 6px; }
+  p { margin: 0 0 10px; }
+  a { color: var(--accent); }
+  code {
+    font-family: var(--mono); font-size: 0.88em;
+    background: var(--code-bg); padding: 1px 5px; border-radius: 4px;
+  }
+
+  .cmd {
+    position: relative; margin: 8px 0 12px;
+    background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px;
+  }
+  .cmd pre {
+    margin: 0; padding: 10px 76px 10px 12px; overflow-x: auto;
+    font: 13px/1.5 var(--mono); white-space: pre;
+  }
+  .cmd button {
+    position: absolute; top: 6px; right: 6px;
+    font: 12px var(--sans); color: var(--muted);
+    background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+    padding: 3px 9px; cursor: pointer;
+  }
+  .cmd button:hover { color: var(--text); }
+  .cmd .note { display: block; color: var(--faint); }
+
+  .steps { list-style: none; padding: 0; margin: 0; counter-reset: step; }
+  .steps > li {
+    position: relative; padding: 18px 18px 8px 60px; margin-bottom: 12px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  }
+  .steps > li::before {
+    counter-increment: step; content: counter(step);
+    position: absolute; left: 18px; top: 17px;
+    width: 26px; height: 26px; border-radius: 50%;
+    background: var(--accent-soft); color: var(--accent);
+    font-weight: 700; font-size: 14px; display: grid; place-items: center;
+  }
+  .out { color: var(--muted); font-size: 14px; }
+
+  .sample {
+    font: 12.5px/1.5 var(--mono); background: var(--code-bg);
+    border-radius: 8px; padding: 10px 12px; margin: 8px 0 12px; overflow-x: auto; white-space: pre;
+  }
+  .doc {
+    background: #fff; color: #1d1d1b; border: 1px solid var(--border); border-radius: 8px;
+    padding: 14px 18px; margin: 8px 0 12px; font: 14px/1.5 Calibri, Carlito, var(--sans);
+  }
+  .doc .who { font-weight: 700; color: #1f4e79; margin-top: 8px; }
+  .doc .who.b { color: #8a3b12; }
+  .doc .who:first-child { margin-top: 0; }
+  .doc p { margin: 0 0 4px; }
+  .doc .ts { font-size: 10px; color: #9a9a9a; margin-right: 1.2em; }
+
+  .callout {
+    border-left: 3px solid var(--warn); background: var(--warn-soft);
+    padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 10px 0 12px; font-size: 14px;
+  }
+  .callout strong { color: var(--warn); }
+
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px 18px 8px;
+  }
+  .card ul { margin: 0 0 10px; padding-left: 18px; }
+  .card li { margin-bottom: 4px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 10px 7px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
+  td:first-child { white-space: nowrap; }
+  .table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 6px 16px 4px; }
+  .table-wrap tr:last-child td { border-bottom: 0; }
+
+  footer { margin-top: 40px; color: var(--faint); font-size: 13px; }
+
+  @media (max-width: 720px) {
+    main { padding-top: 24px; }
+    h1 { font-size: 24px; }
+    .grid { grid-template-columns: minmax(0, 1fr); }
+    .steps > li { padding: 52px 14px 6px 14px; }
+    .steps > li::before { left: 14px; top: 14px; }
+  }
+  @media print {
+    :root { --bg: #fff; --surface: #fff; --code-bg: #f4f4f4; }
+    body { font-size: 12px; }
+    main { padding: 0; max-width: none; }
+    .cmd button { display: none; }
+    .cmd pre { padding-right: 12px; white-space: pre-wrap; }
+    .steps > li, .card, .table-wrap { break-inside: avoid; }
+    h2 { margin-top: 24px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Transcribe cheatsheet</h1>
+    <p class="lede">From a Swiss German interview recording to a Word transcript with speakers
+      and timestamps, using the Cohere engine. Run every command from the repository folder.</p>
+  </header>
+
+  <h2>Once per machine</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>Install</h3>
+      <p>Needs Python 3.13, <code>uv</code> and <code>ffmpeg</code> (<code>brew install ffmpeg</code> /
+        <code>winget install Gyan.FFmpeg</code>).</p>
+      <div class="cmd"><pre>uv sync</pre><button type="button">Copy</button></div>
+    </div>
+    <div class="card">
+      <h3>Hugging Face token for speaker labels</h3>
+      <p>Accept the conditions for
+        <a href="https://huggingface.co/pyannote/speaker-diarization-community-1">pyannote/speaker-diarization-community-1</a>,
+        create a read token, and set it in each new terminal. Never commit it.</p>
+      <div class="cmd"><pre><span class="note"># macOS</span>export HF_TOKEN="hf_..."</pre><button type="button">Copy</button></div>
+      <div class="cmd"><pre><span class="note"># Windows PowerShell</span>$env:HF_TOKEN = "hf_..."</pre><button type="button">Copy</button></div>
+    </div>
+  </div>
+
+  <h2>Typical workflow</h2>
+  <ol class="steps">
+    <li>
+      <h3>Transcribe with Cohere and speaker labels</h3>
+      <div class="cmd"><pre>uv run transcribe.py interview.m4a -e cohere --speakers 2</pre><button type="button">Copy</button></div>
+      <p class="out">Writes <code>interview_transcript.txt</code> next to the recording.
+        Use <code>--speakers auto</code> if the number of speakers is unknown. The first run downloads the model (4.1 GB);
+        after that, about 8× real-time on an M4 Pro.</p>
+    </li>
+    <li>
+      <h3>Look at the text file and work out who is who</h3>
+      <p>One turn per paragraph, with start and end time:</p>
+      <div class="sample">[00:01:04.090 --&gt; 00:01:06.552] SPEAKER_01: Nein, alles klar.
+
+[00:01:06.552 --&gt; 00:01:14.701] SPEAKER_00: Okay, gerne. Könnten Sie mir …</div>
+      <p class="out">Labels are numbered by first appearance: <code>SPEAKER_00</code> is whoever speaks first,
+        not necessarily the interviewer.</p>
+    </li>
+    <li>
+      <h3>Convert to a Word document</h3>
+      <div class="cmd"><pre>uv run transcript_to_docx.py interview_transcript.txt --speaker-name SPEAKER_00=Interviewerin --speaker-name SPEAKER_01=Befragte</pre><button type="button">Copy</button></div>
+      <p class="out">Writes <code>interview_transcript.docx</code>. The name appears on each speaker change,
+        and every turn starts with a small grey start time:</p>
+      <div class="doc">
+        <div class="who b">Befragte</div>
+        <p><span class="ts">01:04</span>Nein, alles klar.</p>
+        <div class="who">Interviewerin</div>
+        <p><span class="ts">01:06</span>Okay, gerne. Könnten Sie mir zu Beginn einen kurzen Überblick …</p>
+      </div>
+      <p class="out">Options: <code>-o out.docx</code>, <code>--title "Interview 1"</code> (or <code>--title ''</code> for none),
+        <code>--no-timestamps</code>.</p>
+    </li>
+    <li>
+      <h3>Check the text against the audio in Word</h3>
+      <p>Use the start times to jump to a passage in the recording and correct the text in the <code>.docx</code>.</p>
+      <div class="callout"><strong>Correct in Word, not in the .txt.</strong> Rerunning
+        <code>transcript_to_docx.py</code> builds a new document from the text file and discards edits made in Word.</div>
+    </li>
+    <li>
+      <h3>Remove the timestamps once verified</h3>
+      <p>All timestamps use the character style <code>Transcript Timestamp</code>. In Word, open the Styles pane,
+        right-click <em>Transcript Timestamp</em> → <em>Modify</em> → <em>Format</em> → <em>Font</em> and tick
+        <em>Hidden</em>. Every timestamp disappears at once and the corrections stay. Untick it to bring them back.</p>
+      <p class="out">If they still show with a dotted underline, formatting marks (¶) are switched on.</p>
+    </li>
+  </ol>
+
+  <h2>Good to know about Cohere</h2>
+  <div class="grid">
+    <div class="card">
+      <ul>
+        <li>Swiss German speech comes out as Standard German text.</li>
+        <li>With <code>--speakers</code>, each speaker turn is transcribed on its own, so turn times come from the diarization.</li>
+        <li>Short backchannels (“Mhm.”, “Ja.”) become their own turns; very short ones are sometimes a guessed word.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <ul>
+        <li>No language detection: <code>-l</code> must name the language (default <code>de</code>).</li>
+        <li>Word times inside a turn are estimates; fine for finding a passage, not for word-exact timing.</li>
+        <li>Runs on Apple Silicon (MPS), NVIDIA (CUDA) or CPU. Licence: CC BY-NC 4.0.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3 style="margin-top:20px">Comparing with Whisper on a 5-minute clip</h3>
+  <div class="cmd"><pre><span class="note"># cut the first 5 minutes without re-encoding</span>ffmpeg -i interview.m4a -t 300 -c copy interview_first5min.m4a</pre><button type="button">Copy</button></div>
+  <div class="cmd"><pre><span class="note"># Whisper (Flurin fine-tune, the default engine) with speakers, to its own file</span>uv run transcribe.py interview_first5min.m4a --speakers 2 -o interview_first5min_whisper-flurin.txt</pre><button type="button">Copy</button></div>
+  <div class="cmd"><pre>uv run transcribe.py interview_first5min.m4a -e cohere --speakers 2 -o interview_first5min_cohere.txt</pre><button type="button">Copy</button></div>
+
+  <h2>Other transcribe.py options</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Option</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>-e hf</code></td><td>Default engine: Swiss German Whisper fine-tune (<code>Flurin17/whisper-large-v3-turbo-swiss-german</code>); any HF Whisper model via <code>-m</code>. Also runs on Intel iGPUs (<code>-d xpu</code>).</td></tr>
+        <tr><td><code>-e cohere</code></td><td>Cohere Transcribe Swiss German fine-tune (this workflow).</td></tr>
+        <tr><td><code>-e cpp</code></td><td>whisper.cpp with stock OpenAI models (<code>-m tiny … large-v3, turbo</code>), for Standard German, English and other languages.</td></tr>
+        <tr><td><code>-e granite</code></td><td>Granite Speech Plus via MLX, Apple Silicon only.</td></tr>
+        <tr><td><code>-s N|auto</code></td><td>Speaker labels with pyannote; works with every engine.</td></tr>
+        <tr><td><code>--speaker-name SPEAKER_00=Name</code></td><td>Name a label already at transcription time (repeatable).</td></tr>
+        <tr><td><code>-f txt|srt|vtt|json</code></td><td>Output format. <code>srt</code>/<code>vtt</code> subtitles carry the speaker; <code>json</code> keeps every word with time and speaker.</td></tr>
+        <tr><td><code>-t</code>, <code>--timestamp-interval 60</code></td><td>Plain text with a <code>[mm:ss]</code> marker every 30 s (or 60 s). Ignored with <code>--speakers</code>.</td></tr>
+        <tr><td><code>-l de|en|auto</code></td><td>Language; <code>--list-languages</code> shows what is accepted.</td></tr>
+        <tr><td><code>-d auto|cpu|cuda|mps|xpu</code></td><td>Compute device (default: pick automatically).</td></tr>
+        <tr><td><code>-o path</code></td><td>Output file instead of <code>&lt;input&gt;_transcript.&lt;ext&gt;</code> next to the input.</td></tr>
+        <tr><td><code>--chunk-seconds</code></td><td><code>hf</code> engine only: audio window length, at most 30.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>Other scripts</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Script</th><th>Use</th></tr></thead>
+      <tbody>
+        <tr><td><code>format_transcript.py</code></td><td>One sentence per line for plain (non-speaker) transcripts; <code>-l en</code>, <code>--no-timestamps</code>.</td></tr>
+        <tr><td><code>translate.py</code></td><td>NLLB translation of text or <code>.srt</code> files (German → English by default).</td></tr>
+        <tr><td><code>extract_pptx.py</code></td><td>Pull the text out of a PowerPoint deck (<code>--markdown</code>).</td></tr>
+        <tr><td><code>benchmark_swissdial.py</code></td><td>Word error rate of the Swiss German models on SwissDial samples.</td></tr>
+        <tr><td><code>fidelity_check.py</code></td><td>Compare devices and precisions against a CPU fp32 reference.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <footer>Details, troubleshooting and measurements: <a href="../README.md">README.md</a> · open questions:
+    <a href="../mds/OPEN_POINTS.md">mds/OPEN_POINTS.md</a></footer>
+</main>
+<script>
+  document.querySelectorAll(".cmd button").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const pre = button.previousElementSibling.cloneNode(true);
+      pre.querySelectorAll(".note").forEach((note) => note.remove());
+      try {
+        await navigator.clipboard.writeText(pre.textContent.trim());
+        button.textContent = "Copied";
+      } catch {
+        button.textContent = "Select";
+      }
+      setTimeout(() => { button.textContent = "Copy"; }, 1500);
+    });
+  });
+</script>
+</body>
+</html>

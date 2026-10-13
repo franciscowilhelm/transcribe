@@ -24,6 +24,7 @@ dependencies = [
     "openvino-genai>=2026.0; sys_platform == 'win32'",
     "optimum-intel[openvino]>=2.1.0; sys_platform == 'win32'",
     "librosa>=0.11",
+    "python-docx>=1.2.0",
 ]
 
 # torch+xpu ships only from Intel's index; PyPI torch is CPU-only on Windows.

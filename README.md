@@ -20,6 +20,20 @@ uv run transcribe.py interview.mp4
 This writes `interview_transcript.txt` next to the input. Add `-f srt` for subtitles,
 `-t` for a `[mm:ss]` marker every 30 seconds, or `--speakers 2` to label who speaks.
 
+For interviews, the usual route is Cohere with speaker labels, then a Word document
+for checking against the audio:
+
+```bash
+uv run transcribe.py interview.m4a -e cohere --speakers 2
+```
+
+```bash
+uv run transcript_to_docx.py interview_transcript.txt --speaker-name SPEAKER_00=Interviewerin --speaker-name SPEAKER_01=Befragte
+```
+
+[docs/cheatsheet.html](docs/cheatsheet.html) is a one-page reference for this workflow
+and the other options.
+
 ## Scripts
 
 | Script | Purpose | GPU backends |
@@ -27,6 +41,7 @@ This writes `interview_transcript.txt` next to the input. Add `-f srt` for subti
 | `transcribe.py` | Transcription, optionally with speaker labels (`--speakers`) | MPS/Metal, CUDA, **XPU** (hf only), CPU |
 | `translate.py` | NLLB translation of text and SRT files | MPS, CPU |
 | `format_transcript.py` | spaCy sentence segmentation of transcripts | — |
+| `transcript_to_docx.py` | Speaker-labelled `.txt` transcript to a formatted Word document | — |
 | `extract_pptx.py` | Pull text out of PowerPoint decks | — |
 | `fidelity_check.py` | Backend/precision comparison harness | CPU, **XPU** |
 | `benchmark_swissdial.py` | Swiss German model WER benchmark (Whisper and Cohere) | MPS, CUDA |
@@ -360,6 +375,24 @@ them `inferred_speaker`.
 Diarization runs on CUDA or MPS. **On the Intel box it runs on CPU**; pyannote has no
 XPU path here. `-e cpp --speakers` switches whisper.cpp to word-level output.
 
+### Word document
+
+`transcript_to_docx.py` turns the `--speakers` text output into a `.docx` for
+reading and correcting. Each speaker change starts with the speaker's name in colour,
+and every turn opens with its start time in small grey type so passages can be found
+in the audio.
+
+```bash
+uv run transcript_to_docx.py interview_transcript.txt --speaker-name SPEAKER_00=Interviewerin --speaker-name SPEAKER_01=Befragte
+```
+
+Names given here override any already in the file. Once the transcript has been
+checked against the audio, hide the timestamps in Word: they use their own character
+style, `Transcript Timestamp`, so setting that style to Hidden removes all of them and
+keeps the corrections. `--no-timestamps` leaves them out from the start, but rerunning
+from the `.txt` discards edits made in Word. The output goes next to the input by
+default (`-o` to change; `--title ''` drops the heading).
+
 ## Translation
 
 Translate short text with Meta's NLLB model:
@@ -493,6 +526,22 @@ Every input is decoded through ffmpeg to 16 kHz mono, so WAV files at any sample
 rate, bit depth, or channel count work.
 
 ## Example Workflows
+
+### Interview to Word document
+
+```bash
+# Step 1: Cohere transcript with speaker turns (needs HF_TOKEN, see "Speaker labels")
+uv run transcribe.py interview.m4a -e cohere --speakers 2
+```
+
+```bash
+# Step 2: Word document with speaker names and subtle start times
+uv run transcript_to_docx.py interview_transcript.txt --speaker-name SPEAKER_00=Interviewerin --speaker-name SPEAKER_01=Befragte
+```
+
+Result: `interview_transcript.docx`. Speaker labels are numbered by first appearance,
+so check in the `.txt` who `SPEAKER_00` is before naming. After the text is checked
+against the audio, hide the `Transcript Timestamp` style in Word (see "Word document").
 
 ### Basic Transcription
 
