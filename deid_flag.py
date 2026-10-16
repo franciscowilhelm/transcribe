@@ -399,6 +399,8 @@ def main() -> int:
         nlp = analyzer.nlp_engine.nlp["de"]
         spreadable = set() if args.no_spread else spreadable_forms(transcripts, flags, nlp)
         flags = spread(transcripts, flags, seeds, spreadable)
+    # The detectors hold a few GB; free them before the LLM needs the memory
+    del analyzer
 
     for path, turns, transcript_flags in zip(args.inputs, transcripts, flags):
         transcript_flags = finalize(turns, transcript_flags)

@@ -93,8 +93,10 @@ def ollama_ask(
             "format": RESPONSE_SCHEMA,
             "stream": False,
             "think": think,
-            # Deterministic: the same flag in the same context gets the same verdict
-            "options": {"temperature": 0},
+            # Deterministic: the same flag in the same context gets the same verdict.
+            # One turn plus its flags fits in 8K tokens; Ollama's default context
+            # is far larger and doubles the memory the model takes (16 GB for Gemma 4 12B).
+            "options": {"temperature": 0, "num_ctx": 8192},
         }).encode()
         request = urllib.request.Request(
             endpoint, body, headers={"Content-Type": "application/json"}

@@ -62,6 +62,9 @@ and the other options.
   - Apple Silicon Mac (M1 or newer) for Metal/MPS, **or**
   - NVIDIA GPU with CUDA installed, **or**
   - Intel Arc / Xe iGPU with a current Intel graphics driver for XPU
+- **Ollama** (only for the LLM check in `deid_flag.py --llm`): a recent version
+  from <https://ollama.com>. Gemma 4 needs a 2026 release; 0.13 from 2025 cannot
+  load it.
 
 Dependency resolution is restricted to macOS and Windows (`[tool.uv] environments`
 in `pyproject.toml`). Linux is not currently solvable with this lock file.
@@ -423,6 +426,41 @@ key, e.g. the synthetic interview in `tests/fixtures`:
 uv run deid_flag.py tests/fixtures/deid_synthetic_interview.txt --key tests/fixtures/deid_synthetic_interview_entities.tsv
 ```
 
+On that interview, with all three detectors and `--llm gemma4:12b`: every person
+and place mention flagged, 36 of 38 organization mentions (the LLM drops the
+generic "Berufsbildungsamt" and "Schulrat"), no occupation or date flagged, and
+113 of the 117 flags are real names. Without `--llm`, recall is 100% everywhere
+but only about 60% of the flags are names.
+
+**Setup for the LLM check.** Install Ollama (see Prerequisites) and pull the model
+once:
+
+```bash
+ollama pull gemma4:12b
+```
+
+Any other Ollama model name works with `--llm`. The script refuses an `--llm-url`
+that is not on this machine, and the gliner2 package's cloud API client is never
+used, so transcripts stay local. `--llm-think` lets the model reason before each
+verdict; it made a run about four times slower here without better results.
+
+**Downloads** (once, on the first run): about 1.1 GB each for the two GLiNER
+models from Hugging Face, and 7.7 GB for `gemma4:12b` through Ollama. No
+Hugging Face token is needed.
+
+**Memory and time** (M4 Pro, 24 GB, 20-minute interview):
+
+| Step | Peak memory | Time |
+|---|---|---|
+| Detection (GLiNER ×2, spaCy, CPU) | ~5 GB | ~45 s |
+| LLM check (`gemma4:12b`, Metal) | 8 GB, growing to ~16 GB over a run | ~3 min |
+
+16 GB of unified memory is enough for detection alone; with `--llm gemma4:12b`,
+plan on 24 GB and close other large applications. Ollama's memory grows as it
+caches across calls; the model itself needs about 8 GB with the 8K-token context
+the script requests. The time scales with the number of turns (one LLM call per
+turn), so a 90-minute interview takes about 15 minutes.
+
 ## Translation
 
 Translate short text with Meta's NLLB model:
@@ -572,6 +610,19 @@ uv run transcript_to_docx.py interview_transcript.txt --speaker-name SPEAKER_00=
 Result: `interview_transcript.docx`. Speaker labels are numbered by first appearance,
 so check in the `.txt` who `SPEAKER_00` is before naming. After the text is checked
 against the audio, hide the `Transcript Timestamp` style in Word (see "Word document").
+
+To prepare de-identification, flag the names first and build the document with them
+highlighted (see "Flagging names for de-identification"):
+
+```bash
+# Step 2 instead: flag names, then the Word document with highlights
+uv run deid_flag.py interview_transcript.txt --llm gemma4:12b
+uv run transcript_to_docx.py interview_transcript.txt --flags interview_transcript.flags.json --speaker-name SPEAKER_00=Interviewerin --speaker-name SPEAKER_01=Befragte
+```
+
+Correct the transcript text before flagging: the flags point at character
+positions, so `transcript_to_docx.py` refuses a `.flags.json` from an older version
+of the `.txt`.
 
 ### Basic Transcription
 
