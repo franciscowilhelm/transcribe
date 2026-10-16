@@ -42,6 +42,7 @@ and the other options.
 | `translate.py` | NLLB translation of text and SRT files | MPS, CPU |
 | `format_transcript.py` | spaCy sentence segmentation of transcripts | — |
 | `transcript_to_docx.py` | Speaker-labelled `.txt` transcript to a formatted Word document | — |
+| `deid_flag.py` | Flag person, place and organization names for de-identification | CPU |
 | `extract_pptx.py` | Pull text out of PowerPoint decks | — |
 | `fidelity_check.py` | Backend/precision comparison harness | CPU, **XPU** |
 | `benchmark_swissdial.py` | Swiss German model WER benchmark (Whisper and Cohere) | MPS, CUDA |
@@ -392,6 +393,29 @@ style, `Transcript Timestamp`, so setting that style to Hidden removes all of th
 keeps the corrections. `--no-timestamps` leaves them out from the start, but rerunning
 from the `.txt` discards edits made in Word. The output goes next to the input by
 default (`-o` to change; `--title ''` drops the heading).
+
+### Flagging names for de-identification
+
+`deid_flag.py` marks names of persons, places and organizations for a reviewer to
+anonymize. Occupations and dates are left alone. It runs GLiNER
+(`urchade/gliner_multi_pii-v1`) through Presidio plus spaCy's German NER, then
+searches for every name it found in all the transcripts given, so a name caught
+once is flagged everywhere:
+
+```bash
+uv run deid_flag.py interview1.txt interview2.txt --seeds known_names.txt
+uv run transcript_to_docx.py interview1.txt --flags interview1.flags.json
+```
+
+The Word document highlights persons in yellow, places in green and organizations
+in turquoise. `--seeds` is optional: names known in advance (participants, schools,
+towns), one per line, optionally `LOCATION<TAB>name`. `--threshold` (default 0.5)
+trades missed names against false flags. `--key` scores the flags against an answer
+key, e.g. the synthetic interview in `tests/fixtures`:
+
+```bash
+uv run deid_flag.py tests/fixtures/deid_synthetic_interview.txt --key tests/fixtures/deid_synthetic_interview_entities.tsv
+```
 
 ## Translation
 

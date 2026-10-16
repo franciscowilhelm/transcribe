@@ -78,3 +78,38 @@ def test_build_document_without_timestamps():
         "Nein, alles klar.",
         "Also ich bin 59. Zweite Zeile.",
     ]
+
+
+def test_build_document_highlights_flagged_names(tmp_path):
+    import json
+
+    from docx.enum.text import WD_COLOR_INDEX
+
+    from transcript_to_docx import load_flags
+
+    turns = parse_transcript(SAMPLE)
+    path = tmp_path / "sample.flags.json"
+    path.write_text(json.dumps({"flags": [
+        {"turn": 1, "start": 0, "end": 4, "category": "PERSON", "text": "Nein"},
+    ]}), encoding="utf-8")
+    document = build_document(turns, None, {}, timestamps=False, flags=load_flags(path, turns))
+
+    assert document.paragraphs[0].text.startswith("Markiert zur Anonymisierung")
+    runs = document.paragraphs[4].runs
+    assert [(r.text, r.font.highlight_color) for r in runs] == [
+        ("Nein", WD_COLOR_INDEX.YELLOW),
+        (", alles klar.", None),
+    ]
+
+
+def test_load_flags_rejects_flags_from_another_transcript(tmp_path):
+    import json
+
+    from transcript_to_docx import load_flags
+
+    path = tmp_path / "other.flags.json"
+    path.write_text(json.dumps({"flags": [
+        {"turn": 0, "start": 0, "end": 4, "category": "PERSON", "text": "Anna"},
+    ]}), encoding="utf-8")
+    with pytest.raises(ValueError, match="does not match"):
+        load_flags(path, parse_transcript(SAMPLE))
