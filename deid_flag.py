@@ -3,14 +3,17 @@
 
 The flags are suggestions for a human reviewer, who does the actual
 de-identification. Recall matters more than precision, so detection runs in
-three layers and keeps everything any layer finds:
+layers and keeps everything any layer finds:
 
-1. GLiNER (``urchade/gliner_multi_pii-v1``) through Presidio, plus spaCy's
-   German NER as a second opinion.
+1. Two GLiNER models (``urchade/gliner_multi_pii-v1`` and
+   ``fastino/gliner2.5-multi-v1``) through Presidio, plus spaCy's German NER.
 2. Every name found anywhere is searched for in all given transcripts, so a
    name caught once is flagged everywhere ("spread").
 3. An optional seed list of names known in advance (participants, schools,
    towns), also searched for everywhere.
+
+With ``--llm`` a local Ollama model then drops the flags that are clearly not
+names, such as job titles and generic nouns (see ``deid_llm.py``).
 
 Occupations and dates are deliberately not flagged: the guideline keeps them.
 
@@ -30,6 +33,7 @@ import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from deid_llm import DEFAULT_URL, check_flags, keep, ollama_ask
 from transcript_to_docx import Turn, parse_transcript
 
 CATEGORIES = ("PERSON", "LOCATION", "ORGANIZATION")
@@ -57,7 +61,23 @@ GLINER_LABELS = {
     "date": "DECOY",
 }
 GLINER_MODEL = "urchade/gliner_multi_pii-v1"
+# GLiNER2 takes a description per label, which says what does *not* count.
+GLINER2_LABELS = {
+    "PERSON": "Vorname, Nachname oder Spitzname einer bestimmten Person; "
+              "keine Berufsbezeichnung, keine Rolle, kein Pronomen",
+    "LOCATION": "Name eines Ortes, einer Gemeinde, eines Quartiers, Kantons, Landes, "
+                "Gewässers oder einer Strasse",
+    "ORGANIZATION": "Eigenname oder Abkürzung einer Firma, Schule, Hochschule, Behörde, "
+                    "eines Spitals oder Vereins; keine Gattungsbegriffe wie 'Schule'",
+}
+GLINER2_MODEL = "fastino/gliner2.5-multi-v1"
 SPACY_MODEL = "de_core_news_sm"
+DETECTORS = ("gliner", "gliner2", "spacy")
+RECOGNIZER_SOURCES = {
+    "GLiNERRecognizer": "gliner",
+    "GLiNER2Recognizer": "gliner2",
+    "SpacyRecognizer": "spacy",
+}
 
 
 @dataclass
@@ -68,10 +88,45 @@ class Flag:
     category: str
     text: str
     score: float
-    source: str  # "gliner", "spacy", "spread" or "seed"
+    source: str  # detectors joined by "+", or "spread" / "seed"
+    verdict: str | None = None  # set by the LLM check: "name", "not_name" or "unsure"
+    reason: str | None = None
 
 
-def build_analyzer(threshold: float, use_spacy: bool):
+def gliner2_recognizer(threshold: float):
+    """Presidio recognizer around a local GLiNER2 model, chunked like Presidio's GLiNER one."""
+    from gliner2 import AutoExtractor
+    from presidio_analyzer import EntityRecognizer, RecognizerResult
+    from presidio_analyzer.chunkers import CharacterBasedTextChunker
+
+    class GLiNER2Recognizer(EntityRecognizer):
+        def load(self) -> None:
+            # from_pretrained runs the model locally; gliner2's API client is never used
+            self.model = AutoExtractor.from_pretrained(GLINER2_MODEL)
+            self.chunker = CharacterBasedTextChunker()
+
+        def analyze(self, text, entities, nlp_artifacts=None):
+            labels = {c: GLINER2_LABELS[c] for c in entities if c in GLINER2_LABELS}
+
+            def predict(chunk: str) -> list:
+                found = self.model.extract_entities(
+                    chunk, labels, threshold=threshold,
+                    include_confidence=True, include_spans=True,
+                )["entities"]
+                return [
+                    RecognizerResult(category, hit["start"], hit["end"], hit["confidence"])
+                    for category, hits in found.items()
+                    for hit in hits
+                ]
+
+            return self.chunker.predict_with_chunking(text=text, predict_func=predict)
+
+    return GLiNER2Recognizer(
+        supported_entities=list(CATEGORIES), name="GLiNER2Recognizer", supported_language="de"
+    )
+
+
+def build_analyzer(threshold: float, detectors: set[str]):
     from presidio_analyzer import AnalyzerEngine
     from presidio_analyzer.nlp_engine import NlpEngineProvider
     from presidio_analyzer.predefined_recognizers import GLiNERRecognizer
@@ -81,16 +136,19 @@ def build_analyzer(threshold: float, use_spacy: bool):
         "models": [{"lang_code": "de", "model_name": SPACY_MODEL}],
     })
     analyzer = AnalyzerEngine(nlp_engine=provider.create_engine(), supported_languages=["de"])
-    analyzer.registry.add_recognizer(GLiNERRecognizer(
-        model_name=GLINER_MODEL,
-        entity_mapping=GLINER_LABELS,
-        flat_ner=True,
-        multi_label=False,
-        threshold=threshold,
-        map_location="cpu",
-        supported_language="de",
-    ))
-    if not use_spacy:
+    if "gliner" in detectors:
+        analyzer.registry.add_recognizer(GLiNERRecognizer(
+            model_name=GLINER_MODEL,
+            entity_mapping=GLINER_LABELS,
+            flat_ner=True,
+            multi_label=False,
+            threshold=threshold,
+            map_location="cpu",
+            supported_language="de",
+        ))
+    if "gliner2" in detectors:
+        analyzer.registry.add_recognizer(gliner2_recognizer(threshold))
+    if "spacy" not in detectors:
         analyzer.registry.remove_recognizer("SpacyRecognizer")
     return analyzer
 
@@ -125,7 +183,7 @@ def detect(turns: list[Turn], analyzer, threshold: float) -> list[Flag]:
             flags.append(Flag(
                 index, start, end, result.entity_type,
                 turn.text[start:end], round(result.score, 3),
-                "gliner" if recognizer.startswith("GLiNER") else "spacy",
+                RECOGNIZER_SOURCES.get(recognizer, recognizer),
             ))
     return flags
 
@@ -289,7 +347,10 @@ def main() -> int:
         "--threshold", type=float, default=0.5,
         help="Minimum model score for a flag; lower catches more (default: 0.5)",
     )
-    parser.add_argument("--no-spacy", action="store_true", help="Use GLiNER only")
+    parser.add_argument(
+        "--detectors", default=",".join(DETECTORS),
+        help=f"Comma-separated detectors to combine (default: {','.join(DETECTORS)})",
+    )
     parser.add_argument(
         "--no-spread", action="store_true",
         help="Don't search for detected names across all occurrences and transcripts",
@@ -299,21 +360,37 @@ def main() -> int:
         help="Known names to always flag: one per line, optionally CATEGORY<TAB>name",
     )
     parser.add_argument(
+        "--llm", metavar="MODEL",
+        help="Local Ollama model that drops flags that are clearly not names, e.g. gemma4:12b",
+    )
+    parser.add_argument(
+        "--llm-url", default=DEFAULT_URL,
+        help=f"Ollama server; must be on this machine (default: {DEFAULT_URL})",
+    )
+    parser.add_argument(
+        "--llm-think", action="store_true",
+        help="Let the LLM reason before each verdict (about ten times slower)",
+    )
+    parser.add_argument(
         "--key", type=Path,
         help="Answer key (.tsv) to score the flags against; needs a single input",
     )
     args = parser.parse_args()
     if args.key and len(args.inputs) != 1:
         parser.error("--key needs exactly one input transcript")
+    detectors = {d.strip() for d in args.detectors.split(",") if d.strip()}
+    if not detectors or detectors - set(DETECTORS):
+        parser.error(f"--detectors takes a comma-separated subset of {','.join(DETECTORS)}")
 
     try:
         transcripts = [parse_transcript(p.read_text(encoding="utf-8")) for p in args.inputs]
         seeds = read_seeds(args.seeds) if args.seeds else {}
+        ask = ollama_ask(args.llm, args.llm_url, args.llm_think) if args.llm else None
     except (OSError, ValueError) as error:
         parser.error(str(error))
 
-    print(f"Loading {GLINER_MODEL}{'' if args.no_spacy else f' and {SPACY_MODEL}'}...", flush=True)
-    analyzer = build_analyzer(args.threshold, not args.no_spacy)
+    print(f"Loading detectors: {', '.join(sorted(detectors))}...", flush=True)
+    analyzer = build_analyzer(args.threshold, detectors)
     flags = []
     for path, turns in zip(args.inputs, transcripts):
         print(f"Detecting names in {path.name} ({len(turns)} turns)...", flush=True)
@@ -325,16 +402,26 @@ def main() -> int:
 
     for path, turns, transcript_flags in zip(args.inputs, transcripts, flags):
         transcript_flags = finalize(turns, transcript_flags)
+        dropped = []
+        if ask:
+            print(f"Checking {len(transcript_flags)} flags in {path.name} with {args.llm}...")
+            check_flags(turns, transcript_flags, ask, progress=lambda m: print(m, flush=True))
+            dropped = [f for f in transcript_flags if not keep(f)]
+            transcript_flags = [f for f in transcript_flags if keep(f)]
         output = path.with_suffix(".flags.json")
         output.write_text(json.dumps({
             "transcript": path.name,
-            "model": GLINER_MODEL,
+            "detectors": sorted(detectors),
             "threshold": args.threshold,
+            "llm": args.llm,
             "flags": [asdict(flag) for flag in transcript_flags],
+            # Kept for checking the LLM's judgement; the Word document ignores these
+            "dropped": [asdict(flag) for flag in dropped],
         }, ensure_ascii=False, indent=1), encoding="utf-8")
         counts = {c: sum(f.category == c for f in transcript_flags) for c in CATEGORIES}
         summary = ", ".join(f"{n} {c.lower()}" for c, n in counts.items())
-        print(f"✓ {len(transcript_flags)} flags ({summary}) → {output}")
+        llm_note = f", {len(dropped)} dropped by the LLM" if ask else ""
+        print(f"✓ {len(transcript_flags)} flags ({summary}){llm_note} → {output}")
         if args.key:
             print(evaluate(turns, transcript_flags, args.key))
     return 0

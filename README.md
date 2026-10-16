@@ -397,15 +397,21 @@ default (`-o` to change; `--title ''` drops the heading).
 ### Flagging names for de-identification
 
 `deid_flag.py` marks names of persons, places and organizations for a reviewer to
-anonymize. Occupations and dates are left alone. It runs GLiNER
-(`urchade/gliner_multi_pii-v1`) through Presidio plus spaCy's German NER, then
-searches for every name it found in all the transcripts given, so a name caught
-once is flagged everywhere:
+anonymize. Occupations and dates are left alone. It runs two GLiNER models
+(`urchade/gliner_multi_pii-v1`, `fastino/gliner2.5-multi-v1`) through Presidio
+plus spaCy's German NER, then searches for every name it found in all the
+transcripts given, so a name caught once is flagged everywhere. With `--llm`, a
+local Ollama model then drops flags that are clearly not names (job titles,
+generic nouns); it only talks to a server on this machine:
 
 ```bash
-uv run deid_flag.py interview1.txt interview2.txt --seeds known_names.txt
+uv run deid_flag.py interview1.txt interview2.txt --seeds known_names.txt --llm gemma4:12b
 uv run transcript_to_docx.py interview1.txt --flags interview1.flags.json
 ```
+
+The `.flags.json` keeps the LLM's verdict and reason for each flag, and lists the
+flags it dropped under `dropped` so its judgement can be checked. `--detectors`
+picks a subset of `gliner,gliner2,spacy`.
 
 The Word document highlights persons in yellow, places in green and organizations
 in turquoise. `--seeds` is optional: names known in advance (participants, schools,
