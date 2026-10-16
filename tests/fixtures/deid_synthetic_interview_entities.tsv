@@ -1,0 +1,160 @@
+category	surface_form	canonical	note
+PERSON	Herr Daniel Baumgartner	Daniel Baumgartner	title + full name; Rektor
+PERSON	Herr Baumgartner	Daniel Baumgartner	title + surname
+PERSON	Frau Annemarie Kaufmann	Annemarie Kaufmann	title + full name; Prorektorin
+PERSON	Frau Kaufmann	Annemarie Kaufmann	title + surname
+PERSON	Sandra Moser	Sandra Moser	full name
+PERSON	Sandra	Sandra Moser	first name only
+PERSON	Frau Dr. Keller	Dr. Keller	title + surname
+PERSON	Nicole	Nicole (Ehefrau)	first name only; family member
+PERSON	Hans	Hans (Vater)	first name only; family member
+PERSON	Lena	Lena (Tochter)	first name only; family member
+PERSON	Noah	Noah (Sohn)	first name only; family member
+PERSON	Peter Wyss	Peter Wyss	full name
+PERSON	Pesche	Peter Wyss	nickname
+PERSON	Reto Hofer	Reto Hofer	full name
+PERSON	Reto	Reto Hofer	first name only
+PERSON	Beat Müller	Beat Müller	full name
+PERSON	Müller	Beat Müller	bare surname; also common word-like surname
+PERSON	Tobias Ritter	Tobias Ritter	full name; Schwager
+PERSON	Jürg Ammann	Jürg Ammann	full name
+PERSON	Jürg Frey	Jürg Frey	full name
+PERSON	Fabienne Rutz	Fabienne Rutz	full name; Mentorin
+PERSON	Frau Rutz	Fabienne Rutz	title + surname
+PERSON	Herrn Markus Tobler	Markus Tobler	title + full name
+PERSON	Herrn Tobler	Markus Tobler	title + surname
+PERSON	Prof. Dr. Lukas Gerber	Lukas Gerber	title + full name
+PERSON	Stefan	Stefan (Bruder)	first name only; family member
+PERSON	Ruth	Ruth (Mutter)	first name only; family member
+PERSON	Ernst	Ernst (Schwiegervater)	first name only; family member
+PERSON	Margrit	Margrit (Schwiegermutter)	first name only; family member
+PERSON	Dani	Dani (Stammtisch)	first name only; short form
+PERSON	Herr Kurt Brunner	Kurt Brunner	title + full name; Hausdienst
+PERSON	Marco	Marco (Befragter)	first name only; the participant
+LOCATION	Wald	Wald ZH	also common word
+LOCATION	Appenzell	Appenzell	canton/region
+LOCATION	Zürcher Oberland	Zürcher Oberland	region
+LOCATION	Rüti	Rüti ZH	village
+LOCATION	Winterthur	Winterthur	city
+LOCATION	München	München	foreign place
+LOCATION	Zürich-Oerlikon	Oerlikon	neighbourhood
+LOCATION	Winterthur-Hegi	Hegi	neighbourhood
+LOCATION	Rychenbergstrasse	Rychenbergstrasse	street
+LOCATION	Kanton Zürich	Kanton Zürich	canton
+LOCATION	Frauenfeld	Frauenfeld	city
+LOCATION	Horn	Horn TG	also common word
+LOCATION	Thurgau	Thurgau	canton
+LOCATION	Zollikofen	Zollikofen	village
+LOCATION	Bern	Bern	city
+LOCATION	Lagerstrasse	Lagerstrasse Zürich	street
+LOCATION	Walchestrasse	Walchestrasse Zürich	street
+LOCATION	Aargau	Aargau	canton
+LOCATION	Luzern	Luzern	city
+LOCATION	Au	Au ZH	also common word
+LOCATION	Zürichsee	Zürichsee	lake
+LOCATION	Haus zum Kiel	Haus zum Kiel	building/venue
+LOCATION	Bern-Wankdorf	Wankdorf	neighbourhood
+LOCATION	Berlin	Berlin	foreign place
+LOCATION	Wien	Wien	foreign place
+LOCATION	Zürich	Zürich	city
+LOCATION	Bodensee	Bodensee	lake
+ORGANIZATION	Coop	Coop	big brand
+ORGANIZATION	Brenner Telematik AG	Brenner Telematik AG	company with legal suffix
+ORGANIZATION	Brenner	Brenner Telematik AG	short form
+ORGANIZATION	Siemens	Siemens	big brand
+ORGANIZATION	BBZ Seetal	BBZ Seetal	school; abbreviation
+ORGANIZATION	Berufsbildungszentrum Seetal	BBZ Seetal	school; full name
+ORGANIZATION	BBZ	BBZ Seetal	abbreviation only
+ORGANIZATION	PH Zürich	PH Zürich	abbreviation
+ORGANIZATION	EHB	EHB	abbreviation
+ORGANIZATION	Eidgenössischen Hochschule für Berufsbildung	EHB	full name
+ORGANIZATION	SBB	SBB	big brand
+ORGANIZATION	Swisscom	Swisscom	big brand
+ORGANIZATION	Berufsbildungsamt	Berufsbildungsamt Zürich	public authority
+ORGANIZATION	Hofer Elektro GmbH	Hofer Elektro GmbH	company with legal suffix
+ORGANIZATION	Verband Elektro-Lehrpersonen Schweiz	VELS	association
+ORGANIZATION	VELS	VELS	abbreviation
+ORGANIZATION	Schweizerischen Elektro-Verband	Schweizerischer Elektro-Verband	association
+ORGANIZATION	Kantonsspital Winterthur	Kantonsspital Winterthur	hospital
+ORGANIZATION	Universität Bern	Universität Bern	university
+ORGANIZATION	Universität St. Gallen	Universität St. Gallen	university
+ORGANIZATION	Berufsfachschule Winterthur	Berufsfachschule Winterthur	school without distinctive name
+ORGANIZATION	Gewerblichen Berufsschule Chur	Gewerbliche Berufsschule Chur	school
+ORGANIZATION	FC Veteranen Hegi	FC Veteranen Hegi	sports club
+ORGANIZATION	Microsoft Teams	Microsoft	big brand; product
+ORGANIZATION	Schulrat	Schulrat BBZ Seetal	governing body
+DATE	Jahrgang 1984	1984	year of birth
+DATE	12. März	12 March	exact date, no year
+DATE	also 42	42	age
+DATE	von 2000 bis 2004	2000-2004	year range
+DATE	bis 2009	2009	year
+DATE	2007	2007	year
+DATE	Von 2009 bis 2011	2009-2011	year range
+DATE	August 2012	August 2012	month+year
+DATE	Schuljahr 2024/25	2024/25	school year
+DATE	1. Februar	1 Feb 2026	exact date, no year
+DATE	sie ist 11	11	age of Lena
+DATE	der ist 8	8	age of Noah
+DATE	20. April 2023	2023-04-20	exact date
+DATE	Schuljahr 2025/26	2025/26	school year
+DATE	39	39	age
+DATE	zwei Jahren	2 years	duration
+DATE	Juni 2023	June 2023	month+year
+DATE	September 2023	Sept 2023	month+year
+DATE	Februar 2024	Feb 2024	month+year
+DATE	Oktober bis Dezember 2023	Oct-Dec 2023	month range
+DATE	4. Dezember	4 Dec 2023	exact date, no year
+DATE	Januar 2024	Jan 2024	month+year
+DATE	Mai 2023	May 2023	month+year
+DATE	August 2023	Aug 2023	month+year
+DATE	Januar 2025	Jan 2025	month+year
+DATE	Herbst 2025	autumn 2025	season+year
+DATE	Mai 2024	May 2024	month+year
+DATE	Juli 2024	July 2024	month+year
+DATE	9. September 2024	2024-09-09	exact date
+DATE	24. Januar 2025	2025-01-24	exact date
+DATE	1. Februar 2026	2026-02-01	exact date
+DATE	November 2025	Nov 2025	month+year
+DATE	August 2026	Aug 2026	month+year
+DATE	Oktober 2024	Oct 2024	month+year
+DATE	Winter 2023/24	winter 2023/24	season+year
+DATE	Herbst 2022	autumn 2022	season+year
+DATE	Sommer 2024	summer 2024	season+year
+DATE	2028	2028	year
+DATE	Corona	Covid period	period reference
+DATE	2021 und 2022	2021-2022	years
+DATE	Ende Juli	end of July	month
+DATE	drei Jahren	3 years	duration
+DATE	einen Tag pro Woche	1 day/week	duration
+DATE	acht Stunden pro Woche	8 h/week	duration
+DATE	Dienstag- und Donnerstagabend	Tue/Thu evening	weekday
+OCCUPATION	Elektroniker	Elektroniker	
+OCCUPATION	Servicetechniker	Servicetechniker	
+OCCUPATION	Projektleiter	Projektleiter	
+OCCUPATION	Berufsschullehrer	Berufsschullehrer	
+OCCUPATION	dipl. Techniker HF Elektrotechnik	Techniker HF	
+OCCUPATION	Fachbereichsleiter	Fachbereichsleiter	
+OCCUPATION	Prorektor-Stellvertreter	Prorektor-Stellvertreter	
+OCCUPATION	Landwirt	Landwirt	father's occupation
+OCCUPATION	Verkäuferin	Verkäuferin	mother's occupation
+OCCUPATION	Rektor	Rektor	
+OCCUPATION	Prorektorin	Prorektorin	
+OCCUPATION	Fachbereichsleiterin Allgemeinbildung	Fachbereichsleiterin	
+OCCUPATION	Lehrmeister	Lehrmeister	
+OCCUPATION	Geschäftsleiter	Geschäftsleiter	
+OCCUPATION	Schulleiter	Schulleiter	
+OCCUPATION	Teamleiter, Netzwerkinfrastruktur	Teamleiter	
+OCCUPATION	Pflegefachfrau	Pflegefachfrau	
+OCCUPATION	Abteilungsleiter Informatik	Abteilungsleiter	
+OCCUPATION	Sachbearbeiterin	Sachbearbeiterin	
+OCCUPATION	Rektorin	Rektorin	
+OCCUPATION	Hausdienst	Hausdienst	
+OCCUPATION	Professor	Professor	
+OCCUPATION	Prorektor	Prorektor	
+OCCUPATION	Prorektorenstelle	Prorektor	
+OCCUPATION	Direktor	Direktor	nickname use
+INDIRECT	der einzige Lehrer im Kanton Zürich, der Gebäudeautomation mit KNX-RF auf Stufe EFZ unterrichtet	unique teacher	
+INDIRECT	ich sei der erste Berufsschullehrer aus der Elektrobranche, der so einen Antrag stellt	first applicant	
+INDIRECT	die Prorektorin, Frau Annemarie Kaufmann, auf Ende Schuljahr 2025/26 pensioniert wird	retirement of Prorektorin	
+INDIRECT	meinem Schwager, dem Tobias Ritter, der ist Schulleiter in Horn	brother-in-law is school head	
+INDIRECT	Mein Betreuer war ein Professor von der Universität St. Gallen	supervisor	
