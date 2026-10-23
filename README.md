@@ -43,6 +43,7 @@ and the other options.
 | `format_transcript.py` | spaCy sentence segmentation of transcripts | — |
 | `transcript_to_docx.py` | Speaker-labelled `.txt` transcript to a formatted Word document | — |
 | `deid_flag.py` | Flag person, place and organization names for de-identification | CPU |
+| `extract_speaker.py` | One speaker's turns from transcript Word documents, as a TSV table | — |
 | `extract_pptx.py` | Pull text out of PowerPoint decks | — |
 | `fidelity_check.py` | Backend/precision comparison harness | CPU, **XPU** |
 | `benchmark_swissdial.py` | Swiss German model WER benchmark (Whisper and Cohere) | MPS, CUDA |
@@ -396,6 +397,22 @@ style, `Transcript Timestamp`, so setting that style to Hidden removes all of th
 keeps the corrections. `--no-timestamps` leaves them out from the start, but rerunning
 from the `.txt` discards edits made in Word. The output goes next to the input by
 default (`-o` to change; `--title ''` drops the heading).
+
+### Extracting one speaker's turns
+
+`extract_speaker.py` reads Word documents from `transcript_to_docx.py`, including
+ones corrected in Word, and writes every turn by one speaker (default
+`Interviewerin`) as a tab-separated table: file, start time, text. Turns of fewer
+than three words, such as "Mhm." or "Ja, genau.", are skipped.
+
+```bash
+uv run extract_speaker.py interview1.docx interview2.docx -o interviewerin.tsv
+```
+
+`-s Befragte` picks another speaker (the name as it appears in the document,
+case-insensitive), `--min-words` changes the minimum length, and without `-o` the
+table goes to the terminal. Hyphenated words like "Excel-Tabelle" count as one
+word. The time column stays empty for documents written with `--no-timestamps`.
 
 ### Flagging names for de-identification
 
