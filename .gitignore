@@ -42,3 +42,4 @@ checkpoints/
 
 # bachelor project files
 ba_tempfiles/
+.env
