@@ -73,8 +73,8 @@ def main() -> int:
         help="Skip turns with fewer words than this (default: 3)",
     )
     parser.add_argument("-o", "--output", type=Path, help="Output .tsv path (default: stdout)")
+    force_utf8()  # before argparse, which prints help and errors
     args = parser.parse_args()
-    force_utf8()
 
     parts = []
     for path in args.inputs:

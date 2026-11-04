@@ -637,8 +637,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main():
     parser = build_parser()
+    force_utf8()  # before argparse, which prints help and errors
     args = parser.parse_args()
-    force_utf8()
 
     if args.list_languages:
         print_supported_languages()

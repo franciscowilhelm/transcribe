@@ -182,8 +182,9 @@ def main():
         help="Remove timestamps from output"
     )
 
+    force_utf8()  # before argparse, which prints help and errors
+
     args = parser.parse_args()
-    force_utf8()
 
     format_transcript(
         args.input_file,

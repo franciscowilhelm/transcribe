@@ -237,8 +237,8 @@ def main() -> int:
         "--flags", type=Path,
         help="Highlight the names flagged in this deid_flag.py .flags.json",
     )
+    force_utf8()  # before argparse, which prints help and errors
     args = parser.parse_args()
-    force_utf8()
 
     try:
         speaker_names = parse_speaker_names(args.speaker_name)

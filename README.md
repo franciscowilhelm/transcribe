@@ -529,7 +529,7 @@ llama.cpp deterministic under speculative decoding, and one run flagged two date
 ("Juni 2023", "Februar 2024") that the next run dropped. Without `--llm`, recall
 is 100% everywhere but only about 60% of the flags are names.
 
-**Setup for the LLM check.** The default model, `swift-iq2_xs`, is the Strata
+**Setup for the LLM check.** `swift-iq2_xs`, the model used above, is the Strata
 local server that pi links in `~/.pi/agent/models.json`, so nothing is installed
 for this script: it reads the endpoint, API key and output cap from that file and
 asks the server that is already running. A machine without that server, or any

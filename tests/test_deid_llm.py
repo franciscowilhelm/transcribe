@@ -136,3 +136,18 @@ def test_make_ask_picks_models_json_models_and_falls_back_to_ollama(tmp_path, mo
     assert seen == []  # strata path, Ollama not touched
     make_ask("gemma4:12b", DEFAULT_URL, True)
     assert seen == [("gemma4:12b", DEFAULT_URL, True)]
+
+
+def test_strata_ask_reports_an_empty_answer_as_a_failed_turn(tmp_path, monkeypatch):
+    import io
+    import json as json_
+
+    monkeypatch.setattr(deid_llm, "PI_MODELS_PATH", models_file(tmp_path))
+    reply = {"choices": [{"message": {"content": None, "reasoning_content": "..."}}]}
+    monkeypatch.setattr(
+        deid_llm.urllib.request, "urlopen",
+        lambda request, timeout: io.BytesIO(json_.dumps(reply).encode()),
+    )
+    ask = make_ask("swift-iq2_xs", DEFAULT_URL, False)
+    with pytest.raises(ValueError, match="empty answer"):
+        ask("sys", "prompt")

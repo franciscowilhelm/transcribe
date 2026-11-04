@@ -381,8 +381,8 @@ def main() -> int:
         "--key", type=Path,
         help="Answer key (.tsv) to score the flags against; needs a single input",
     )
+    force_utf8()  # before argparse, which prints help and errors
     args = parser.parse_args()
-    force_utf8()
     if args.key and len(args.inputs) != 1:
         parser.error("--key needs exactly one input transcript")
     detectors = {d.strip() for d in args.detectors.split(",") if d.strip()}

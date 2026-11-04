@@ -87,22 +87,24 @@ def check_local_url(url: str) -> str:
     return url.rstrip("/")
 
 
-def read_pi_models(path: Path = PI_MODELS_PATH) -> dict:
+def read_pi_models(path: Path | None = None) -> dict:
     """pi's ``~/.pi/agent/models.json`` as a dict.
 
     Raises OSError when it is missing, which the caller reports as "run pi
     once, or pass --llm-url for an Ollama server".
     """
-    return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads((path or PI_MODELS_PATH).read_text(encoding="utf-8"))
 
 
-def resolve_model(model: str, path: Path = PI_MODELS_PATH) -> dict | None:
+def resolve_model(model: str, path: Path | None = None) -> dict | None:
     """The Strata endpoint for ``model`` as pi configures it, or None if it is
     not in ``models.json``.
 
     Returns base_url, api_key and max_tokens. The endpoint must be on this
     machine, and the provider must speak the OpenAI chat API.
     """
+    # Looked up per call, not as a default argument, so it can be redirected.
+    path = path or PI_MODELS_PATH
     if not path.exists():
         return None
     providers = read_pi_models(path).get("providers", {})
@@ -158,7 +160,7 @@ def strata_request_body(
 def strata_ask(
     model: str = STRATA_MODEL,
     think: bool = False,
-    path: Path = PI_MODELS_PATH,
+    path: Path | None = None,
     timeout: float = 300,
 ) -> Ask:
     """An ``Ask`` that queries the Strata server pi links in ``models.json``.
@@ -169,7 +171,7 @@ def strata_ask(
     target = resolve_model(model, path)
     if target is None:
         raise ValueError(
-            f"{model!r} is not in {path}. Run pi once to create it, "
+            f"{model!r} is not in {path or PI_MODELS_PATH}. Run pi once to create it, "
             f"or use --llm-url for a local Ollama server."
         )
     request_headers = {
@@ -184,7 +186,11 @@ def strata_ask(
         request = urllib.request.Request(target["endpoint"], body, headers=request_headers)
         with urllib.request.urlopen(request, timeout=timeout) as response:
             answer = json.loads(response.read())
-        content = answer["choices"][0]["message"]["content"]
+        choices = answer.get("choices") or [{}]
+        content = (choices[0].get("message") or {}).get("content")
+        if not content:
+            # A reasoning model that spends max_tokens thinking returns no content.
+            raise ValueError("the server returned an empty answer")
         return json.loads(content)
 
     return ask
@@ -248,7 +254,7 @@ def check_flags(turns, flags, ask: Ask, progress: Callable[[str], None] = lambda
         spans = [(id_, flag.text, flag.category) for id_, flag in enumerate(turn_flags)]
         try:
             items = ask(SYSTEM_PROMPT, build_prompt(turns[turn].text, spans)).get("items", [])
-        except (OSError, ValueError, KeyError) as error:
+        except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
             progress(f"  LLM failed on turn {turn + 1}, keeping its flags: {error}")
             items = []
         answers = {item.get("id"): item for item in items if isinstance(item, dict)}
