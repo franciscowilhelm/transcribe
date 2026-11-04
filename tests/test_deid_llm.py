@@ -130,7 +130,7 @@ def test_make_ask_picks_models_json_models_and_falls_back_to_ollama(tmp_path, mo
     monkeypatch.setattr(deid_llm, "PI_MODELS_PATH", models_file(tmp_path))
     monkeypatch.setattr(
         deid_llm, "ollama_ask",
-        lambda model, url, think: seen.append((model, url, think)) or (lambda s, p: {}),
+        lambda model, url, think, **kw: seen.append((model, url, think)) or (lambda s, p: {}),
     )
     make_ask("swift-iq2_xs", DEFAULT_URL, False)
     assert seen == []  # strata path, Ollama not touched
@@ -246,3 +246,63 @@ def test_server_down_tells_refused_from_slow_or_bad_answers():
     assert not deid_llm.server_down(urllib.error.URLError(TimeoutError()))
     assert not deid_llm.server_down(TimeoutError())
     assert not deid_llm.server_down(ValueError("bad json"))
+
+
+BATCH_SAMPLE = """\
+[00:00:01.000 --> 00:00:05.000] SPEAKER_00: Wie war das bei Herrn Wyss?
+[00:00:06.000 --> 00:00:20.000] SPEAKER_01: Der Rektor, Herr Wyss, war in Wald.
+[00:00:21.000 --> 00:00:25.000] SPEAKER_00: Und in Bern?
+"""
+
+
+def batch_flags():
+    return [
+        Flag(0, 20, 25, "PERSON", "Wyss", 0.9, "gliner"),
+        Flag(1, 4, 10, "PERSON", "Rektor", 0.7, "gliner"),
+        Flag(1, 12, 21, "PERSON", "Herr Wyss", 0.9, "gliner"),
+        Flag(2, 7, 11, "LOCATION", "Bern", 0.8, "gliner"),
+    ]
+
+
+def test_build_batch_prompt_numbers_ids_across_sections():
+    single = deid_llm.build_batch_prompt([("Der Rektor.", [(0, "Rektor", "PERSON")])])
+    assert single == build_prompt("Der Rektor.", [(0, "Rektor", "PERSON")])
+    prompt = deid_llm.build_batch_prompt([
+        ("Erster Text.", [(0, "Wyss", "PERSON")]),
+        ("Zweiter Text.", [(1, "Bern", "LOCATION")]),
+    ])
+    assert "Abschnitt 1:\nErster Text.\n\nAbschnitt 2:\nZweiter Text." in prompt
+    assert '1: "Bern" (Abschnitt 2, vermutet: LOCATION)' in prompt
+
+
+def test_plan_batches_respects_turns_context_and_output_cap():
+    turns = parse_transcript(BATCH_SAMPLE)
+    by_turn = {0: [1], 1: [1, 2], 2: [1]}
+    assert deid_llm.plan_batches(by_turn, turns) == [[0], [1], [2]]
+    assert deid_llm.plan_batches(by_turn, turns, turns_per_call=2) == [[0, 1], [2]]
+    assert deid_llm.plan_batches(by_turn, turns, turns_per_call=10) == [[0, 1, 2]]
+    # Each flag's verdict needs ~40 output tokens: a cap of 100 fits two flags.
+    assert deid_llm.plan_batches(by_turn, turns, 10, max_output=100) == [[0], [1], [2]]
+    # A context too small for two turns still gives every turn its own call.
+    tiny = len(deid_llm.SYSTEM_PROMPT) // deid_llm.CHARS_PER_TOKEN + 60
+    assert deid_llm.plan_batches(by_turn, turns, 10, context=tiny) == [[0], [1], [2]]
+
+
+def test_check_flags_maps_batched_answers_back_to_their_flags():
+    turns = parse_transcript(BATCH_SAMPLE)
+    prompts = []
+
+    def ask(system, prompt):
+        prompts.append(prompt)
+        return {"items": [
+            {"id": 0, "verdict": "name", "reason": "Nachname"},
+            {"id": 1, "verdict": "not_name", "reason": "Funktion"},
+            {"id": 2, "verdict": "name", "reason": "Anrede mit Name"},
+            {"id": 3, "verdict": "name", "reason": "Stadt"},
+        ]}
+
+    checked = check_flags(turns, batch_flags(), ask, turns_per_call=10, context=32768)
+    assert len(prompts) == 1 and "Abschnitt 3:" in prompts[0]
+    assert [(f.text, f.verdict) for f in checked] == [
+        ("Wyss", "name"), ("Rektor", "not_name"), ("Herr Wyss", "name"), ("Bern", "name"),
+    ]

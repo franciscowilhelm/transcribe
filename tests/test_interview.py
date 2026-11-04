@@ -102,12 +102,15 @@ def test_ask_plan_for_new_audio(tmp_path, monkeypatch):
         ["transcribe", "flag", "llm", "word"],  # steps
         "cohere", "2", "de",                    # engine, speakers, language
         "swift-iq2_xs",                         # LLM model
+        "10", "65536",                          # turns per call, context
         "",                                     # no seeds
     ])
     plan = ask_plan(q, [audio])
     assert plan.audio == [audio]
     assert plan.transcripts == [transcript_for(audio)]
     assert plan.llm == "swift-iq2_xs" and plan.seeds is None
+    assert (plan.llm_turns, plan.llm_context) == (10, 65536)
+    assert deid_command(plan)[-4:] == ["--llm-turns", "10", "--llm-context", "65536"]
     assert plan.word and not plan.no_timestamps
 
 

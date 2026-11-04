@@ -45,6 +45,8 @@ class Plan:
     device: str = "auto"
     flag_names: bool = True
     llm: str | None = None
+    llm_turns: int = 1
+    llm_context: int = 8192
     seeds: Path | None = None
     threshold: float = 0.5
     word: bool = True
@@ -80,6 +82,10 @@ def deid_command(plan: Plan) -> list[str]:
     command = script("deid_flag.py") + [str(path) for path in plan.transcripts]
     if plan.llm:
         command += ["--llm", plan.llm]
+        if plan.llm_turns != 1:
+            command += ["--llm-turns", str(plan.llm_turns)]
+        if plan.llm_context != 8192:
+            command += ["--llm-context", str(plan.llm_context)]
     if plan.seeds:
         command += ["--seeds", str(plan.seeds)]
     if plan.threshold != 0.5:
@@ -143,6 +149,10 @@ def default_llm() -> str | None:
         return STRATA_MODEL if resolve_model(STRATA_MODEL) else None
     except (OSError, ValueError):
         return None
+
+
+def positive_int(text: str) -> bool | str:
+    return (text.strip().isdigit() and int(text) > 0) or "A positive whole number"
 
 
 def clean_path(text: str) -> Path:
@@ -223,7 +233,7 @@ def ask_plan(q, files: list[Path]) -> Plan:
         ).unsafe_ask()
         plan.speakers = q.text(
             "Number of speakers (or auto):", default="2",
-            validate=lambda t: t.strip() == "auto" or (t.strip().isdigit() and int(t) > 0)
+            validate=lambda t: t.strip() == "auto" or positive_int(t) is True
             or "A positive number or auto",
         ).unsafe_ask().strip()
         plan.language = q.text("Language:", default="de").unsafe_ask().strip() or "de"
@@ -233,6 +243,16 @@ def ask_plan(q, files: list[Path]) -> Plan:
             plan.llm = q.text(
                 "LLM model (pi models.json or Ollama):", default=llm or OLLAMA_MODEL
             ).unsafe_ask().strip() or None
+        if plan.llm:
+            plan.llm_turns = int(q.text(
+                "Turns per LLM call (1 = one call per turn; more = fewer, longer prompts):",
+                default="1", validate=positive_int,
+            ).unsafe_ask())
+            if plan.llm_turns > 1:
+                plan.llm_context = int(q.text(
+                    "Context window of the LLM server, in tokens:", default="32768",
+                    validate=positive_int,
+                ).unsafe_ask())
         seeds = q.path(
             "Known names file (optional, Enter to skip):",
             validate=lambda t: not t.strip() or clean_path(t).is_file() or "Not a file",
@@ -283,6 +303,8 @@ def summary(plan: Plan) -> str:
     if plan.flag_names:
         lines.append(f"Flag names in {len(plan.transcripts)} transcript(s)"
                      + (f", LLM check with {plan.llm}" if plan.llm else ", no LLM check")
+                     + (f" ({plan.llm_turns} turns per call)" if plan.llm and plan.llm_turns > 1
+                        else "")
                      + (f", seeds {plan.seeds.name}" if plan.seeds else ""))
     if plan.word:
         lines.append("Word document per transcript"

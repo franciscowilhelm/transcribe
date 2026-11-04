@@ -29,6 +29,13 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 DEFAULT_URL = "http://localhost:11434"
+# Context window assumed per call: Ollama's num_ctx, and the budget batches are
+# packed into. One turn plus its flags fits in 8K tokens.
+DEFAULT_CONTEXT = 8192
+# Rough sizes for packing batches: German transcript text runs at about 3-4
+# characters per token, and each verdict with its short reason about 40 tokens.
+CHARS_PER_TOKEN = 3
+ANSWER_TOKENS_PER_FLAG = 40
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 VERDICTS = ("name", "not_name", "unsure")
 
@@ -166,7 +173,7 @@ def strata_ask(
     model: str = STRATA_MODEL,
     think: bool = False,
     path: Path | None = None,
-    timeout: float = 300,
+    timeout: float = 1800,  # batched calls on a slow-prefill server take minutes
 ) -> Ask:
     """An ``Ask`` that queries the Strata server pi links in ``models.json``.
 
@@ -215,10 +222,14 @@ class LocalLLM:
     server answers, otherwise a short reason, so the check can wait for it.
     """
 
-    def __init__(self, ask: Ask, probe: Callable[[], str | None], label: str):
+    def __init__(
+        self, ask: Ask, probe: Callable[[], str | None], label: str,
+        max_output: int | None = None,
+    ):
         self._ask = ask
         self.probe = probe
         self.label = label
+        self.max_output = max_output  # the server's output cap per call, if any
         self.skipped = False  # set when the user or a timeout gives up on it
 
     def __call__(self, system: str, prompt: str) -> dict:
@@ -257,8 +268,12 @@ def ollama_probe(url: str, model: str) -> Callable[[], str | None]:
     return probe
 
 
-def make_ask(model: str, url: str, think: bool) -> LocalLLM:
-    """Pick the server for ``model``: models.json endpoint if listed, else Ollama."""
+def make_ask(model: str, url: str, think: bool, context: int = DEFAULT_CONTEXT) -> LocalLLM:
+    """Pick the server for ``model``: models.json endpoint if listed, else Ollama.
+
+    ``context`` is the window Ollama is asked to allocate; Strata's is set on
+    the server itself.
+    """
     target = resolve_model(model)
     if target is not None:
         headers = {"Authorization": f"Bearer {target['api_key']}"}
@@ -266,9 +281,11 @@ def make_ask(model: str, url: str, think: bool) -> LocalLLM:
             strata_ask(model, think),
             lambda: http_probe(f"{target['base_url']}/models", headers),
             f"{model} at {target['base_url']}",
+            max_output=target["max_tokens"],
         )
     return LocalLLM(
-        ollama_ask(model, url, think), ollama_probe(url, model), f"Ollama {model} at {url}"
+        ollama_ask(model, url, think, num_ctx=context),
+        ollama_probe(url, model), f"Ollama {model} at {url}",
     )
 
 
@@ -355,7 +372,8 @@ def server_down(error: Exception) -> bool:
 
 
 def ollama_ask(
-    model: str, url: str = DEFAULT_URL, think: bool = False, timeout: float = 300
+    model: str, url: str = DEFAULT_URL, think: bool = False, timeout: float = 1800,
+    num_ctx: int = 8192,
 ) -> Ask:
     """An ``Ask`` that queries a local Ollama server with a JSON-schema constrained answer.
 
@@ -377,7 +395,7 @@ def ollama_ask(
             # Deterministic: the same flag in the same context gets the same verdict.
             # One turn plus its flags fits in 8K tokens; Ollama's default context
             # is far larger and doubles the memory the model takes (16 GB for Gemma 4 12B).
-            "options": {"temperature": 0, "num_ctx": 8192},
+            "options": {"temperature": 0, "num_ctx": num_ctx},
         }).encode()
         request = urllib.request.Request(
             endpoint, body, headers={"Content-Type": "application/json"}
@@ -395,26 +413,94 @@ def build_prompt(text: str, spans: list[tuple[int, str, str]]) -> str:
     return f"Text:\n{text}\n\nMarkierungen:\n{listed}"
 
 
+def build_batch_prompt(sections: list[tuple[str, list[tuple[int, str, str]]]]) -> str:
+    """Several turns in one prompt: ``sections`` holds (turn text, its spans).
+
+    Ids run across all sections, and each span names its section. A single
+    section gives exactly ``build_prompt``, so unbatched runs are unchanged.
+    """
+    if len(sections) == 1:
+        return build_prompt(*sections[0])
+    texts = "\n\n".join(f"Abschnitt {n}:\n{text}" for n, (text, _) in enumerate(sections, 1))
+    listed = "\n".join(
+        f'{id_}: "{span}" (Abschnitt {n}, vermutet: {category})'
+        for n, (_, spans) in enumerate(sections, 1)
+        for id_, span, category in spans
+    )
+    return f"{texts}\n\nMarkierungen:\n{listed}"
+
+
+def plan_batches(
+    by_turn: dict[int, list], turns, turns_per_call: int = 1,
+    context: int = DEFAULT_CONTEXT, max_output: int | None = None,
+) -> list[list[int]]:
+    """Group consecutive flagged turns into calls of at most ``turns_per_call``.
+
+    A batch also closes before its prompt plus expected answer would overflow
+    ``context`` tokens, or its answer the server's ``max_output``. A turn is
+    never split, so one oversized turn still gets its own call.
+    """
+    budget = context - len(SYSTEM_PROMPT) // CHARS_PER_TOKEN
+    batches: list[list[int]] = []
+    current: list[int] = []
+    used = answer = 0
+    for turn in sorted(by_turn):
+        flags_here = len(by_turn[turn])
+        cost = (len(turns[turn].text) + 30 * flags_here) // CHARS_PER_TOKEN
+        reply = ANSWER_TOKENS_PER_FLAG * flags_here
+        fits = (
+            len(current) < turns_per_call
+            and used + cost + answer + reply <= budget
+            and (max_output is None or answer + reply <= max_output)
+        )
+        if current and not fits:
+            batches.append(current)
+            current, used, answer = [], 0, 0
+        current.append(turn)
+        used += cost
+        answer += reply
+    if current:
+        batches.append(current)
+    return batches
+
+
 def check_flags(
     turns, flags, ask: Ask, progress: Callable[[str], None] = lambda _: None,
     wait: Callable[..., bool] = wait_until_ready,
+    turns_per_call: int = 1, context: int = DEFAULT_CONTEXT,
 ):
-    """Set ``verdict`` and ``reason`` on every flag, one LLM call per turn.
+    """Set ``verdict`` and ``reason`` on every flag.
+
+    One LLM call per flagged turn, or per batch of up to ``turns_per_call``
+    consecutive flagged turns packed to fit ``context`` tokens. Batching cuts
+    the number of prompts the server reads, which is what a slow-prefill server
+    spends most of its time on.
 
     With a ``LocalLLM``, waits for its server first, and again if it goes away
-    mid-run (the failed turn is then asked once more). If the wait is skipped,
+    mid-run (the failed call is then asked once more). If the wait is skipped,
     the remaining flags stay "unsure", which keeps them.
     """
     by_turn: dict[int, list] = {}
     for flag in flags:
         by_turn.setdefault(flag.turn, []).append(flag)
+    batches = plan_batches(
+        by_turn, turns, turns_per_call, context, getattr(ask, "max_output", None)
+    )
     available = wait(ask, progress) if by_turn else True
-    for done, (turn, turn_flags) in enumerate(sorted(by_turn.items()), start=1):
+    for done, batch in enumerate(batches, start=1):
+        batch_flags = [flag for turn in batch for flag in by_turn[turn]]
         items = []
         if available:
-            progress(f"Checking turn {turn + 1} ({done}/{len(by_turn)}, {len(turn_flags)} flags)")
-            spans = [(id_, flag.text, flag.category) for id_, flag in enumerate(turn_flags)]
-            prompt = build_prompt(turns[turn].text, spans)
+            where = (f"turn {batch[0] + 1}" if len(batch) == 1
+                     else f"turns {batch[0] + 1}-{batch[-1] + 1}")
+            progress(f"Checking {where} ({done}/{len(batches)}, {len(batch_flags)} flags)")
+            sections, next_id = [], 0
+            for turn in batch:
+                spans = [(next_id + i, flag.text, flag.category)
+                         for i, flag in enumerate(by_turn[turn])]
+                next_id += len(spans)
+                sections.append((turns[turn].text, spans))
+            prompt = build_batch_prompt(sections)
             for attempt in (1, 2):
                 try:
                     items = ask(SYSTEM_PROMPT, prompt).get("items", [])
@@ -424,10 +510,10 @@ def check_flags(
                         available = wait(ask, progress)
                         if available:
                             continue
-                    progress(f"  LLM failed on turn {turn + 1}, keeping its flags: {error}")
+                    progress(f"  LLM failed on {where}, keeping its flags: {error}")
                     break
         answers = {item.get("id"): item for item in items if isinstance(item, dict)}
-        for id_, flag in enumerate(turn_flags):
+        for id_, flag in enumerate(batch_flags):
             answer = answers.get(id_, {})
             verdict = answer.get("verdict")
             flag.verdict = verdict if verdict in VERDICTS else "unsure"

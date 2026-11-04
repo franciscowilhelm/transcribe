@@ -571,6 +571,23 @@ then records `"llm": null`). If the server drops mid-run, the check waits again 
 repeats the failed turn. Without a terminal (output piped to a log) it waits up to
 30 min, or `--llm-wait MINUTES`, then continues without the check.
 
+**Several turns per call.** By default every flagged turn is its own LLM call, so
+a 250-turn interview means 250 prompts to read. On a server with slow prompt
+processing (e.g. a mixture-of-experts model with experts in system memory), reading
+dominates, and batching consecutive turns cuts the number of prompts:
+
+```bash
+uv run deid_flag.py interview.txt --llm swift-iq2_xs --llm-turns 10 --llm-context 65536
+```
+
+`--llm-context` is the server's context window; batches are packed to fit it, with
+room for the answer (about 40 tokens per flag). For Strata, set it to the window the
+server runs with; for Ollama it is also the window Ollama allocates, so larger values
+cost memory. A batch also stays within the output cap in `models.json`
+(`maxTokens`). On the synthetic interview, 10 turns per call means 3 calls instead
+of 26. The verdicts' quality with batching has not been measured yet: compare a run
+against the answer key (`--key`, above) before relying on it.
+
 **Downloads** (once, on the first run): about 1.1 GB each for the two GLiNER
 models from Hugging Face. `swift-iq2_xs` needs no download, the Strata server has
 the weights. `gemma4:12b` through Ollama needs 7.7 GB. No Hugging Face token is

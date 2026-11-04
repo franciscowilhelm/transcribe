@@ -38,7 +38,9 @@ from functools import partial
 from pathlib import Path
 
 from console import force_utf8
-from deid_llm import DEFAULT_URL, check_flags, keep, make_ask, wait_until_ready
+from deid_llm import (
+    DEFAULT_CONTEXT, DEFAULT_URL, check_flags, keep, make_ask, wait_until_ready,
+)
 from transcript_to_docx import Turn, parse_transcript
 
 CATEGORIES = ("PERSON", "LOCATION", "ORGANIZATION")
@@ -375,6 +377,17 @@ def main() -> int:
              f"machine (default: {DEFAULT_URL})",
     )
     parser.add_argument(
+        "--llm-turns", type=int, default=1, metavar="N",
+        help="Flagged turns per LLM call (default: 1). More turns per call means fewer "
+             "prompts to read, which helps a server with slow prompt processing; "
+             "raise --llm-context to match",
+    )
+    parser.add_argument(
+        "--llm-context", type=int, default=DEFAULT_CONTEXT, metavar="TOKENS",
+        help=f"Context window per LLM call; batches are packed to fit it, and Ollama "
+             f"allocates it (default: {DEFAULT_CONTEXT}). Strata's is set on the server",
+    )
+    parser.add_argument(
         "--llm-wait", type=float, metavar="MINUTES",
         help="How long to wait for a stopped LLM server before going on without the "
              "check (default: until it is up or you skip, in a terminal; 30 otherwise)",
@@ -389,6 +402,8 @@ def main() -> int:
     )
     force_utf8()  # before argparse, which prints help and errors
     args = parser.parse_args()
+    if args.llm_turns < 1 or args.llm_context < 1024:
+        parser.error("--llm-turns must be at least 1 and --llm-context at least 1024")
     if args.key and len(args.inputs) != 1:
         parser.error("--key needs exactly one input transcript")
     detectors = {d.strip() for d in args.detectors.split(",") if d.strip()}
@@ -398,7 +413,8 @@ def main() -> int:
     try:
         transcripts = [parse_transcript(p.read_text(encoding="utf-8")) for p in args.inputs]
         seeds = read_seeds(args.seeds) if args.seeds else {}
-        ask = make_ask(args.llm, args.llm_url, args.llm_think) if args.llm else None
+        ask = (make_ask(args.llm, args.llm_url, args.llm_think, args.llm_context)
+               if args.llm else None)
     except (OSError, ValueError) as error:
         parser.error(str(error))
 
@@ -431,7 +447,7 @@ def main() -> int:
         if checked:
             print(f"Checking {len(transcript_flags)} flags in {path.name} with {args.llm}...")
             check_flags(turns, transcript_flags, ask, progress=lambda m: print(m, flush=True),
-                        wait=wait)
+                        wait=wait, turns_per_call=args.llm_turns, context=args.llm_context)
             dropped = [f for f in transcript_flags if not keep(f)]
             transcript_flags = [f for f in transcript_flags if keep(f)]
         output = path.with_suffix(".flags.json")
