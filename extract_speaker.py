@@ -22,6 +22,7 @@ from pathlib import Path
 
 from docx import Document
 
+from console import force_utf8
 from transcript_to_docx import SPEAKER_STYLE, TEXT_STYLE
 
 
@@ -73,6 +74,7 @@ def main() -> int:
     )
     parser.add_argument("-o", "--output", type=Path, help="Output .tsv path (default: stdout)")
     args = parser.parse_args()
+    force_utf8()
 
     parts = []
     for path in args.inputs:

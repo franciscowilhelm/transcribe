@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import diarization
+from console import force_utf8
 from diarization import format_timestamp
 from hf_transcribe import DEFAULT_MODEL as HF_DEFAULT_MODEL, SAMPLE_RATE, decode_audio
 from pywhispercpp.model import pw
@@ -637,6 +638,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main():
     parser = build_parser()
     args = parser.parse_args()
+    force_utf8()
 
     if args.list_languages:
         print_supported_languages()

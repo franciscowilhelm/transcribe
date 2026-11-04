@@ -26,6 +26,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from console import force_utf8
 from docx import Document
 from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.text import WD_COLOR_INDEX
@@ -237,6 +238,7 @@ def main() -> int:
         help="Highlight the names flagged in this deid_flag.py .flags.json",
     )
     args = parser.parse_args()
+    force_utf8()
 
     try:
         speaker_names = parse_speaker_names(args.speaker_name)

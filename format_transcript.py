@@ -9,6 +9,8 @@ import sys
 import re
 from pathlib import Path
 
+from console import force_utf8
+
 
 def format_transcript(
     input_file: str,
@@ -181,6 +183,7 @@ def main():
     )
 
     args = parser.parse_args()
+    force_utf8()
 
     format_transcript(
         args.input_file,
