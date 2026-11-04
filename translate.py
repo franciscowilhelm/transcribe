@@ -118,6 +118,10 @@ def select_device_and_dtype(device: str, dtype: str):
     """Choose torch device and dtype for NLLB inference."""
     import torch
 
+    if device in {"auto", "cuda"}:
+        from hf_transcribe import warn_if_cuda_torch_missing
+
+        warn_if_cuda_torch_missing()
     if device == "auto":
         if torch.cuda.is_available():
             device = "cuda"

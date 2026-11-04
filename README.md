@@ -112,9 +112,12 @@ uv sync --extra cuda
 uv sync --extra xpu
 ```
 
-The two extras cannot be combined. Use the same extra on every `uv sync`; a plain
-`uv sync` on Windows swaps torch back to the CPU-only build. On macOS the extras
-change nothing.
+The two extras cannot be combined. **`uv run` syncs too**, so a plain `uv sync` or
+`uv run` on Windows swaps torch back to the CPU-only build. Either pass the extra
+every time (`uv run --extra cuda transcribe.py ...`), or set `UV_NO_SYNC=1` once on
+that machine so `uv run` leaves the environment alone; then re-run
+`uv sync --extra cuda` yourself after pulling changes. On macOS the extras change
+nothing.
 
 The CUDA build of torch brings its own CUDA runtime, so the NVIDIA driver is all it
 needs. The CUDA Toolkit is only required to build whisper.cpp with CUDA (see
@@ -256,7 +259,17 @@ uv run python -c "import torch; print(torch.__version__, torch.cuda.is_available
 ```
 
 The version should end in `+cu130`. `-d auto` then picks CUDA for the `hf` and
-`cohere` engines, diarization, and `translate.py`.
+`cohere` engines, diarization, and `translate.py`. If an NVIDIA GPU is present but
+torch has no CUDA, the scripts print a warning saying so instead of falling back to
+CPU silently. Avoid the swap back to CPU torch with:
+
+```powershell
+setx UV_NO_SYNC 1
+```
+
+Diarization prints `Diarizing ... on cuda` when it uses the GPU. Its clustering
+step still runs on CPU, and Task Manager's default GPU graph ("3D") does not show
+CUDA work; switch one graph to "Cuda" or "Compute", or run `nvidia-smi -l 1`.
 
 **bf16 is the default on CUDA** where the GPU supports it (RTX 30xx and newer).
 The Swiss German checkpoints are stored in bf16, so the weights run unchanged with

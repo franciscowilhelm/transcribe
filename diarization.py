@@ -19,7 +19,7 @@ from typing import Any, Iterable
 import numpy as np
 import torch
 
-from hf_transcribe import SAMPLE_RATE
+from hf_transcribe import SAMPLE_RATE, warn_if_cuda_torch_missing
 
 
 DIARIZATION_MODEL = "pyannote/speaker-diarization-community-1"
@@ -215,6 +215,8 @@ def words_from_tuples(words: Iterable[tuple[str, float, float]]) -> list[Word]:
 
 def choose_diarization_device(requested: str) -> str:
     """Map a transcribe.py ``--device`` value to a device pyannote can use."""
+    if requested in {"auto", "xpu", "cuda"}:
+        warn_if_cuda_torch_missing()
     if requested in {"auto", "xpu"}:
         if torch.cuda.is_available():
             return "cuda"

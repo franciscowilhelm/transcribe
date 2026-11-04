@@ -196,3 +196,21 @@ def test_assign_speakers_falls_back_to_full_span_for_chunk_start_words():
 
     assert [word.speaker for word in words] == ["SPEAKER_00", "SPEAKER_00"]
     assert words[0].inferred_speaker is False
+
+
+def test_warns_when_nvidia_gpu_but_cpu_torch(monkeypatch, capsys):
+    import hf_transcribe
+
+    monkeypatch.setattr(hf_transcribe.torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(hf_transcribe.shutil, "which", lambda name: "nvidia-smi")
+    assert choose_diarization_device("auto") in {"cpu", "mps"}
+    assert "uv sync --extra cuda" in capsys.readouterr().out
+
+
+def test_no_warning_without_nvidia_gpu(monkeypatch, capsys):
+    import hf_transcribe
+
+    monkeypatch.setattr(hf_transcribe.torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(hf_transcribe.shutil, "which", lambda name: None)
+    choose_diarization_device("auto")
+    assert capsys.readouterr().out == ""

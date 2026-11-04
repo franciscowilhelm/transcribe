@@ -6,6 +6,7 @@ The command-line entry point is ``transcribe.py`` (its default engine).
 from __future__ import annotations
 
 import math
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,23 @@ def xpu_available() -> bool:
     return hasattr(torch, "xpu") and torch.xpu.is_available()
 
 
+def warn_if_cuda_torch_missing() -> None:
+    """Explain why an NVIDIA machine is running on CPU.
+
+    On Windows, torch with CUDA comes only from ``uv sync --extra cuda``. Any
+    ``uv sync`` or ``uv run`` without that extra reinstalls the CPU-only PyPI
+    build, after which everything silently falls back to CPU.
+    """
+    if torch.cuda.is_available() or shutil.which("nvidia-smi") is None:
+        return
+    print(
+        f"! NVIDIA GPU found, but torch {torch.__version__} has no CUDA, so this runs on CPU.\n"
+        "  Fix: uv sync --extra cuda, then run with `uv run --extra cuda ...`\n"
+        "  (or set UV_NO_SYNC=1 so a plain `uv run` stops reinstalling CPU torch).",
+        flush=True,
+    )
+
+
 def select_device(
     requested: str, dtype: torch.dtype | None = None
 ) -> tuple[str, torch.dtype]:
@@ -42,6 +60,8 @@ def select_device(
     mds/OPEN_POINTS.md sections B and D2.
     """
     requested = requested.lower()
+    if requested in {"auto", "cuda"}:
+        warn_if_cuda_torch_missing()
     if requested == "auto":
         if torch.cuda.is_available():
             requested = "cuda"
