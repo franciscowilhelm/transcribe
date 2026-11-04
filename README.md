@@ -170,6 +170,7 @@ uv run pytest
 | Word times | aligned from attention | estimated within each turn/chunk | whisper.cpp token times |
 | Devices | MPS, CUDA, XPU, CPU | MPS, CUDA, CPU | Metal, CUDA, CPU |
 | Speed (M4 Pro, 5 min interview) | ~21x real-time | ~22x; ~8x with `--speakers` | ~12x real-time |
+| Speed (RTX 3080 Ti, CUDA, bf16) | — | ~24–26x with `--speakers` (two interviews) | — |
 
 All engines share every other option:
 
