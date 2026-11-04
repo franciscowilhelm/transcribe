@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import platform
 import subprocess
 import sys
@@ -334,19 +333,28 @@ def transcribe_cpp(
     word_level: bool = False,
 ) -> list[tuple[str, float, float]]:
     """Transcribe with whisper.cpp into timed segments, or single words."""
+    import _pywhispercpp
     from pywhispercpp.model import Model
 
     if device == "mps":
         device = "metal"
+    # whisper.cpp's GPU backends are fixed when pywhispercpp is compiled; the
+    # PyPI wheels are built without CUDA. See README "NVIDIA (CUDA)".
+    cuda_build = "CUDA" in _pywhispercpp.whisper_print_system_info()
     if device == "auto":
-        if check_nvidia_gpu():
+        if check_nvidia_gpu() and cuda_build:
             device = "cuda"
         elif check_metal_gpu():
             device = "metal"
         else:
+            if check_nvidia_gpu():
+                print("NVIDIA GPU found, but this pywhispercpp build has no CUDA (see README).")
             device = "cpu"
     if device == "cuda" and not check_nvidia_gpu():
         print("✗ CUDA requested but no NVIDIA GPU detected. Falling back to CPU.")
+        device = "cpu"
+    elif device == "cuda" and not cuda_build:
+        print("✗ This pywhispercpp build has no CUDA support (see README). Running on CPU.")
         device = "cpu"
     elif device == "metal" and not check_metal_gpu():
         print("✗ Metal requested but not on Apple Silicon. Falling back to CPU.")
@@ -355,10 +363,6 @@ def transcribe_cpp(
         print("✗ whisper.cpp has no Intel XPU support here. Falling back to CPU.")
         device = "cpu"
 
-    if device == "cuda":
-        os.environ["GGML_CUDA"] = "1"
-    elif device == "metal":
-        os.environ["GGML_METAL"] = "1"
     print(f"Loading whisper.cpp model {model_name} on {device}...")
     model = Model(model_name, n_threads=8)
 

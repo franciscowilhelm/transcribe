@@ -13,6 +13,9 @@ Open questions, measurements, and decisions from the Intel iGPU port are tracked
 uv sync
 ```
 
+On Windows, add the GPU build of torch: `uv sync --extra cuda` for NVIDIA or
+`uv sync --extra xpu` for Intel (see [Installation](#installation)).
+
 ```bash
 uv run transcribe.py interview.mp4
 ```
@@ -39,7 +42,7 @@ and the other options.
 | Script | Purpose | GPU backends |
 |---|---|---|
 | `transcribe.py` | Transcription, optionally with speaker labels (`--speakers`) | MPS/Metal, CUDA, **XPU** (hf only), CPU |
-| `translate.py` | NLLB translation of text and SRT files | MPS, CPU |
+| `translate.py` | NLLB translation of text and SRT files | CUDA, MPS, CPU |
 | `format_transcript.py` | spaCy sentence segmentation of transcripts | — |
 | `transcript_to_docx.py` | Speaker-labelled `.txt` transcript to a formatted Word document | — |
 | `deid_flag.py` | Flag person, place and organization names for de-identification | CPU |
@@ -61,7 +64,7 @@ and the other options.
 - **ffmpeg** (for audio/video processing)
 - **Accelerator** (optional but strongly recommended):
   - Apple Silicon Mac (M1 or newer) for Metal/MPS, **or**
-  - NVIDIA GPU with CUDA installed, **or**
+  - NVIDIA GPU (RTX 20xx or newer) with a driver of version 580 or later, **or**
   - Intel Arc / Xe iGPU with a current Intel graphics driver for XPU
 - **Ollama** (only for the LLM check in `deid_flag.py --llm`): a recent version
   from <https://ollama.com>. Gemma 4 needs a 2026 release; 0.13 from 2025 cannot
@@ -95,12 +98,26 @@ uv sync
 `uv sync` handles the platform split automatically:
 
 - **macOS** pulls `mlx-audio` (Apple-silicon only) and the standard PyPI torch.
-- **Windows** pulls torch and torchaudio from Intel's `https://download.pytorch.org/whl/xpu`
-  index (PyPI torch on Windows is CPU-only), plus `openvino`, `openvino-genai`,
-  and `optimum-intel`.
+- **Windows** pulls `openvino`, `openvino-genai`, and `optimum-intel`. PyPI torch on
+  Windows is CPU-only, so pick the GPU build with an extra:
 
-For NVIDIA GPU support, install the CUDA Toolkit from
-<https://developer.nvidia.com/cuda-downloads>.
+```bash
+# NVIDIA: torch from https://download.pytorch.org/whl/cu130
+uv sync --extra cuda
+```
+
+```bash
+# Intel Arc / Xe iGPU: torch from https://download.pytorch.org/whl/xpu
+uv sync --extra xpu
+```
+
+The two extras cannot be combined. Use the same extra on every `uv sync`; a plain
+`uv sync` on Windows swaps torch back to the CPU-only build. On macOS the extras
+change nothing.
+
+The CUDA build of torch brings its own CUDA runtime, so the NVIDIA driver is all it
+needs. The CUDA Toolkit is only required to build whisper.cpp with CUDA (see
+[NVIDIA (CUDA) support](#nvidia-cuda-support)).
 
 The German spaCy model is a project dependency (`de-core-news-sm`) and installs
 with `uv sync`. For English formatting, add its model as well:
@@ -229,6 +246,48 @@ Eine Art wie man sich vorstellen kann, was Arbeit eigentlich für eine Rolle spi
 - The HF engine has no `--list-languages` of its own; `-l` defaults to `de`, which is
   what the Swiss German fine-tunes are trained to emit.
 
+## NVIDIA (CUDA) support
+
+After `uv sync --extra cuda`, check that torch sees the GPU:
+
+```bash
+uv run python -c "import torch; print(torch.__version__, torch.cuda.is_available(), torch.cuda.get_device_name())"
+```
+
+The version should end in `+cu130`. `-d auto` then picks CUDA for the `hf` and
+`cohere` engines, diarization, and `translate.py`.
+
+**bf16 is the default on CUDA** where the GPU supports it (RTX 30xx and newer).
+The Swiss German checkpoints are stored in bf16, so the weights run unchanged with
+no fp16 overflow risk. Older cards fall back to fp16.
+
+**whisper.cpp (`-e cpp`) needs its own CUDA build.** The pywhispercpp wheel on PyPI
+is CPU-only on Windows, and CUDA support is fixed when the package is compiled.
+Without the CUDA build, `-e cpp` prints a warning and runs on CPU. To build it,
+install the [CUDA Toolkit](https://developer.nvidia.com/cuda-downloads) and the
+Visual Studio Build Tools (workload "Desktop development with C++"), then in
+PowerShell:
+
+```powershell
+setx GGML_CUDA 1
+setx UV_NO_BINARY_PACKAGE pywhispercpp
+```
+
+Open a new terminal so the variables apply, then rebuild:
+
+```powershell
+uv sync --extra cuda --reinstall-package pywhispercpp
+```
+
+`UV_NO_BINARY_PACKAGE` keeps later `uv sync` and `uv run` calls from replacing the
+build with the CPU wheel. Check that the build has CUDA:
+
+```bash
+uv run python -c "import _pywhispercpp as p; print(p.whisper_print_system_info())"
+```
+
+The output should include `CUDA`.
+
 ## Intel Xe iGPU (XPU) support
 
 Intel GPU acceleration goes through PyTorch's XPU backend, which is wired into
@@ -242,7 +301,7 @@ uv run transcribe.py interview.wav --device xpu
 
 Three branch-specific behaviours are worth knowing about.
 
-**fp32 is the default on XPU**, unlike CUDA and MPS which default to fp16. Xe-LPG
+**fp32 is the default on XPU**, unlike CUDA (bf16, or fp16 on older cards) and MPS (fp16). Xe-LPG
 has no bf16 support and no XMX matrix units, so fp16 buys no matmul throughput. It
 measured *slower* than fp32 (7.07 s vs 5.66 s per 30 s window) and is the only
 configuration carrying a precision risk against a bf16 checkpoint.
@@ -514,8 +573,8 @@ uv run translate.py --input lecture_de.srt --output lecture_en.srt --srt-wrap-wi
 uv run translate.py --input lecture_de.srt --output lecture_en.srt --batch-size 2
 ```
 
-`translate.py` supports `auto`, `mps`, and `cpu` only — there is no XPU or CUDA
-branch, so it runs on CPU on the Intel box.
+`translate.py` supports `auto`, `cuda`, `mps`, and `cpu` (fp16 on GPUs). It has no
+XPU branch, so it runs on CPU on the Intel box.
 
 For `.srt` input, the translator keeps each cue boundary intact: it preserves the original cue index and timestamp line, joins forced source line breaks within the cue before translation, then wraps translated text for subtitles. It does not merge text across cue boundaries.
 
@@ -732,7 +791,7 @@ winget install Gyan.FFmpeg
 uv run python -c "import torch; print(torch.__version__, torch.xpu.is_available())"
 ```
 - The version should carry an `+xpu` suffix on Windows; if not, torch came from
-  PyPI instead of Intel's index — re-run `uv sync`
+  PyPI instead of Intel's index — re-run `uv sync --extra xpu`
 - Update the Intel graphics driver
 - Fall back with `--device cpu`
 
@@ -742,8 +801,10 @@ uv run python -c "import torch; print(torch.__version__, torch.xpu.is_available(
 - Use `--device cpu` for the reference run
 
 **CUDA not detected on NVIDIA system:**
-- Ensure CUDA Toolkit is installed: https://developer.nvidia.com/cuda-downloads
-- Verify `nvidia-smi` works in terminal: `nvidia-smi`
+- Check `torch.__version__` ends in `+cu130`; if not, run `uv sync --extra cuda`
+- Verify `nvidia-smi` works and reports driver 580 or later
+- For `-e cpp`, the pywhispercpp build itself needs CUDA (see
+  [NVIDIA (CUDA) support](#nvidia-cuda-support))
 - Force CUDA usage: `uv run transcribe.py video.mp4 -d cuda`
 - If it still fails, fall back to CPU: `uv run transcribe.py video.mp4 -d cpu`
 

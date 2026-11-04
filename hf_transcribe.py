@@ -32,6 +32,9 @@ def select_device(
 
     Pass ``dtype`` to override the per-device default.
 
+    CUDA defaults to bf16 where the GPU supports it (RTX 30xx and newer),
+    otherwise fp16; MPS uses fp16.
+
     XPU defaults to fp32, unlike CUDA and MPS. Xe-LPG has no bf16 support and
     no XMX matrix units, so fp16 buys no matmul throughput there; measured, it
     was both slower than fp32 (7.07 vs 5.66 s per 30 s window) and the only
@@ -59,7 +62,14 @@ def select_device(
         raise ValueError("device must be one of: auto, cpu, cuda, mps, xpu")
 
     if dtype is None:
-        dtype = torch.float16 if requested in {"cuda", "mps"} else torch.float32
+        if requested == "cuda" and torch.cuda.is_bf16_supported():
+            # Ampere (RTX 30xx) and newer: run in the checkpoints' own bf16,
+            # with no cast and none of fp16's overflow risk.
+            dtype = torch.bfloat16
+        elif requested in {"cuda", "mps"}:
+            dtype = torch.float16
+        else:
+            dtype = torch.float32
     return requested, dtype
 
 

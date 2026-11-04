@@ -119,15 +119,22 @@ def select_device_and_dtype(device: str, dtype: str):
     import torch
 
     if device == "auto":
-        device = "mps" if torch.backends.mps.is_available() else "cpu"
+        if torch.cuda.is_available():
+            device = "cuda"
+        elif torch.backends.mps.is_available():
+            device = "mps"
+        else:
+            device = "cpu"
 
+    if device == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError("CUDA requested but torch.cuda.is_available() is false")
     if device == "mps" and not torch.backends.mps.is_available():
         raise RuntimeError("MPS requested but torch.backends.mps.is_available() is false")
-    if device not in {"mps", "cpu"}:
+    if device not in {"cuda", "mps", "cpu"}:
         raise RuntimeError(f"Unsupported device '{device}'")
 
     if dtype == "auto":
-        dtype = "float16" if device == "mps" else "float32"
+        dtype = "float16" if device in {"cuda", "mps"} else "float32"
 
     torch_dtype = {
         "float16": torch.float16,
@@ -305,8 +312,8 @@ def main():
     parser.add_argument(
         "--device",
         default="auto",
-        choices=["auto", "mps", "cpu"],
-        help="Inference device: auto, mps, or cpu (default: auto)",
+        choices=["auto", "cuda", "mps", "cpu"],
+        help="Inference device: auto, cuda, mps, or cpu (default: auto)",
     )
     parser.add_argument(
         "--dtype",
