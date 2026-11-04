@@ -4,8 +4,16 @@ The detectors are tuned for recall and also flag job titles ("Rektor"),
 generic nouns ("Schule", "Kanton") and the odd filler word. A local LLM reads
 each turn with its flagged spans and answers, per span, ``name``,
 ``not_name`` or ``unsure``. Only ``not_name`` is dropped; seeded names are
-always kept. Runs against a local Ollama server only, so transcripts never
-leave the machine.
+always kept. Runs against a server on this machine only, so transcripts never
+leave it.
+
+Two servers are supported and picked by the model name in ``--llm``:
+
+- A model listed in pi's ``models.json`` (default ``swift-iq2_xs`` on the
+  Strata local llama.cpp server) is asked over the OpenAI-compatible
+  ``/chat/completions`` endpoint, using the endpoint, key and output cap
+  already configured for pi.
+- Any other name goes to a local Ollama server, as before.
 """
 
 from __future__ import annotations
@@ -13,11 +21,17 @@ from __future__ import annotations
 import json
 import urllib.request
 from collections.abc import Callable
+from pathlib import Path
 from urllib.parse import urlparse
 
 DEFAULT_URL = "http://localhost:11434"
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 VERDICTS = ("name", "not_name", "unsure")
+
+# pi's model registry; the Strata server it points at is the default LLM check
+PI_MODELS_PATH = Path.home() / ".pi" / "agent" / "models.json"
+STRATA_MODEL = "swift-iq2_xs"
+OPENAI_API = "openai-completions"
 
 SYSTEM_PROMPT = """\
 Du prüfst Markierungen in einem transkribierten Forschungsinterview über berufliche \
@@ -71,6 +85,116 @@ def check_local_url(url: str) -> str:
     if host not in LOCAL_HOSTS:
         raise ValueError(f"the LLM must run on this machine (localhost), not {host!r}")
     return url.rstrip("/")
+
+
+def read_pi_models(path: Path = PI_MODELS_PATH) -> dict:
+    """pi's ``~/.pi/agent/models.json`` as a dict.
+
+    Raises OSError when it is missing, which the caller reports as "run pi
+    once, or pass --llm-url for an Ollama server".
+    """
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def resolve_model(model: str, path: Path = PI_MODELS_PATH) -> dict | None:
+    """The Strata endpoint for ``model`` as pi configures it, or None if it is
+    not in ``models.json``.
+
+    Returns base_url, api_key and max_tokens. The endpoint must be on this
+    machine, and the provider must speak the OpenAI chat API.
+    """
+    if not path.exists():
+        return None
+    providers = read_pi_models(path).get("providers", {})
+    for name, provider in providers.items():
+        if provider.get("api") != OPENAI_API:
+            continue
+        for entry in provider.get("models", []):
+            if entry.get("id") != model:
+                continue
+            base_url = check_local_url(provider["baseUrl"])
+            max_tokens = entry.get("maxTokens") or 1024
+            api_key = provider.get("apiKey", "")
+            return {
+                "provider": name,
+                "model": model,
+                "endpoint": f"{base_url}/chat/completions",
+                "api_key": api_key,
+                "max_tokens": max_tokens,
+            }
+    return None
+
+
+def strata_request_body(
+    model: str, system: str, prompt: str, think: bool, max_tokens: int
+) -> dict:
+    """The OpenAI chat request for one turn. Pure, so the body can be tested.
+
+    ``reasoning_effort: "none"`` is what makes the check fast: the Strata model
+    is a reasoning model and thinks by default, which costs 5-10x the tokens
+    per turn. ``--llm-think`` leaves reasoning on. Output is constrained to
+    RESPONSE_SCHEMA, the same answer shape as the Ollama path.
+    """
+    body = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": prompt},
+        ],
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {"name": "verdicts", "schema": RESPONSE_SCHEMA},
+        },
+        # Deterministic: the same flag in the same context gets the same verdict.
+        "temperature": 0,
+        "max_tokens": max_tokens,
+        "stream": False,
+    }
+    if not think:
+        body["reasoning_effort"] = "none"
+    return body
+
+
+def strata_ask(
+    model: str = STRATA_MODEL,
+    think: bool = False,
+    path: Path = PI_MODELS_PATH,
+    timeout: float = 300,
+) -> Ask:
+    """An ``Ask`` that queries the Strata server pi links in ``models.json``.
+
+    No model pull: the server already has the weights loaded, and pi's own API
+    key is reused, so there is nothing to install for this script.
+    """
+    target = resolve_model(model, path)
+    if target is None:
+        raise ValueError(
+            f"{model!r} is not in {path}. Run pi once to create it, "
+            f"or use --llm-url for a local Ollama server."
+        )
+    request_headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {target['api_key']}",
+    }
+
+    def ask(system: str, prompt: str) -> dict:
+        body = json.dumps(
+            strata_request_body(model, system, prompt, think, target["max_tokens"])
+        ).encode()
+        request = urllib.request.Request(target["endpoint"], body, headers=request_headers)
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            answer = json.loads(response.read())
+        content = answer["choices"][0]["message"]["content"]
+        return json.loads(content)
+
+    return ask
+
+
+def make_ask(model: str, url: str, think: bool) -> Ask:
+    """Pick the server for ``model``: models.json endpoint if listed, else Ollama."""
+    if resolve_model(model) is not None:
+        return strata_ask(model, think)
+    return ollama_ask(model, url, think)
 
 
 def ollama_ask(

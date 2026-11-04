@@ -1,7 +1,11 @@
+import deid_llm
 import pytest
 
 from deid_flag import Flag
-from deid_llm import build_prompt, check_flags, check_local_url, keep
+from deid_llm import (
+    RESPONSE_SCHEMA, DEFAULT_URL, build_prompt, check_flags, check_local_url, keep,
+    make_ask, resolve_model, strata_request_body,
+)
 from transcript_to_docx import parse_transcript
 
 SAMPLE = """\
@@ -66,3 +70,69 @@ def test_check_flags_keeps_everything_when_the_answer_is_missing_or_the_call_fai
     checked = check_flags(turns, flags(), broken, progress=messages.append)
     assert all(keep(f) for f in checked)
     assert any("keeping its flags" in m for m in messages)
+
+
+MODELS_JSON = """\
+{
+  "providers": {
+    "strata": {
+      "name": "Strata local (swift-iq2_xs)",
+      "baseUrl": "http://127.0.0.1:8080/v1",
+      "apiKey": "sk-strata-abc",
+      "api": "openai-completions",
+      "models": [{"id": "swift-iq2_xs", "maxTokens": 4096}]
+    },
+    "cloud": {
+      "name": "Remote OpenAI",
+      "baseUrl": "https://api.openai.com/v1",
+      "apiKey": "sk-x",
+      "api": "openai-completions",
+      "models": [{"id": "gpt-x", "maxTokens": 1024}]
+    }
+  }
+}
+"""
+
+
+def models_file(tmp_path):
+    path = tmp_path / "models.json"
+    path.write_text(MODELS_JSON, encoding="utf-8")
+    return path
+
+
+def test_resolve_model_reads_endpoint_key_and_output_cap_from_models_json(tmp_path):
+    target = resolve_model("swift-iq2_xs", models_file(tmp_path))
+    assert target["endpoint"] == "http://127.0.0.1:8080/v1/chat/completions"
+    assert target["api_key"] == "sk-strata-abc"
+    assert target["max_tokens"] == 4096
+
+
+def test_resolve_model_refuses_a_remote_provider_and_unknown_models(tmp_path):
+    path = models_file(tmp_path)
+    with pytest.raises(ValueError, match="this machine"):
+        resolve_model("gpt-x", path)
+    assert resolve_model("gemma4:12b", path) is None
+    assert resolve_model("swift-iq2_xs", tmp_path / "missing.json") is None
+
+
+def test_strata_body_constraints_the_answer_and_caps_reasoning_by_default():
+    body = strata_request_body("swift-iq2_xs", "sys", "prompt", think=False, max_tokens=4096)
+    assert body["response_format"]["json_schema"]["schema"] == RESPONSE_SCHEMA
+    assert body["temperature"] == 0 and body["max_tokens"] == 4096
+    assert body["reasoning_effort"] == "none"
+    assert "reasoning_effort" not in strata_request_body(
+        "swift-iq2_xs", "sys", "prompt", think=True, max_tokens=4096
+    )
+
+
+def test_make_ask_picks_models_json_models_and_falls_back_to_ollama(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(deid_llm, "PI_MODELS_PATH", models_file(tmp_path))
+    monkeypatch.setattr(
+        deid_llm, "ollama_ask",
+        lambda model, url, think: seen.append((model, url, think)) or (lambda s, p: {}),
+    )
+    make_ask("swift-iq2_xs", DEFAULT_URL, False)
+    assert seen == []  # strata path, Ollama not touched
+    make_ask("gemma4:12b", DEFAULT_URL, True)
+    assert seen == [("gemma4:12b", DEFAULT_URL, True)]

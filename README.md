@@ -68,7 +68,8 @@ and the other options.
   - Intel Arc / Xe iGPU with a current Intel graphics driver for XPU
 - **Ollama** (only for the LLM check in `deid_flag.py --llm`): a recent version
   from <https://ollama.com>. Gemma 4 needs a 2026 release; 0.13 from 2025 cannot
-  load it.
+  load it. Not needed when `--llm` names a model that pi links in
+  `~/.pi/agent/models.json` (see *Setup for the LLM check*).
 
 Dependency resolution is restricted to macOS and Windows (`[tool.uv] environments`
 in `pyproject.toml`). Linux is not currently solvable with this lock file.
@@ -480,11 +481,14 @@ anonymize. Occupations and dates are left alone. It runs two GLiNER models
 (`urchade/gliner_multi_pii-v1`, `fastino/gliner2.5-multi-v1`) through Presidio
 plus spaCy's German NER, then searches for every name it found in all the
 transcripts given, so a name caught once is flagged everywhere. With `--llm`, a
-local Ollama model then drops flags that are clearly not names (job titles,
-generic nouns); it only talks to a server on this machine:
+local LLM then drops flags that are clearly not names (job titles, generic
+nouns). The model name picks the server: a model listed in pi's
+`~/.pi/agent/models.json` is asked over its OpenAI-compatible endpoint, any other
+name goes to a local Ollama server. Both paths talk to a server on this machine
+only:
 
 ```bash
-uv run deid_flag.py interview1.txt interview2.txt --seeds known_names.txt --llm gemma4:12b
+uv run deid_flag.py interview1.txt interview2.txt --seeds known_names.txt --llm swift-iq2_xs
 uv run transcript_to_docx.py interview1.txt --flags interview1.flags.json
 ```
 
@@ -502,29 +506,40 @@ key, e.g. the synthetic interview in `tests/fixtures`:
 uv run deid_flag.py tests/fixtures/deid_synthetic_interview.txt --key tests/fixtures/deid_synthetic_interview_entities.tsv
 ```
 
-On that interview, with all three detectors and `--llm gemma4:12b`: every person
-and place mention flagged, 36 of 38 organization mentions (the LLM drops the
-generic "Berufsbildungsamt" and "Schulrat"), no occupation or date flagged, and
-113 of the 117 flags are real names. Without `--llm`, recall is 100% everywhere
-but only about 60% of the flags are names.
+On that interview, with all three detectors and `--llm swift-iq2_xs` on the
+Strata server: every person and place mention flagged, 36 of 38 organization
+mentions (the LLM drops the generic "Berufsbildungsamt" and "Schulrat"), no
+occupation flagged, and 113 of the 115 flags are real names. `--llm gemma4:12b`
+through Ollama gets the same 113 real names and the same organization recall, out
+of 117 flags. Repeating a run is not bit-identical: `temperature 0` does not make
+llama.cpp deterministic under speculative decoding, and one run flagged two dates
+("Juni 2023", "Februar 2024") that the next run dropped. Without `--llm`, recall
+is 100% everywhere but only about 60% of the flags are names.
 
-**Setup for the LLM check.** Install Ollama (see Prerequisites) and pull the model
-once:
+**Setup for the LLM check.** The default model, `swift-iq2_xs`, is the Strata
+local server that pi links in `~/.pi/agent/models.json`, so nothing is installed
+for this script: it reads the endpoint, API key and output cap from that file and
+asks the server that is already running. A machine without that server, or any
+Ollama model, uses the Ollama path; install Ollama (see Prerequisites) and pull
+the model once:
 
 ```bash
 ollama pull gemma4:12b
 ```
 
-Any other Ollama model name works with `--llm`. The script refuses an `--llm-url`
-that is not on this machine, and the gliner2 package's cloud API client is never
-used, so transcripts stay local. `--llm-think` lets the model reason before each
-verdict; it made a run about four times slower here without better results.
+Any other Ollama model name works with `--llm`. The script refuses a URL that is
+not on this machine, and the gliner2 package's cloud API client is never used, so
+transcripts stay local. The Strata model is a reasoning model; the requests ask
+for no reasoning, which is what keeps the check fast, and `--llm-think` leaves
+reasoning on. On Ollama, `--llm-think` is the only switch: it made a run about
+four times slower here without better results.
 
 **Downloads** (once, on the first run): about 1.1 GB each for the two GLiNER
-models from Hugging Face, and 7.7 GB for `gemma4:12b` through Ollama. No
-Hugging Face token is needed.
+models from Hugging Face. `swift-iq2_xs` needs no download, the Strata server has
+the weights. `gemma4:12b` through Ollama needs 7.7 GB. No Hugging Face token is
+needed.
 
-**Memory and time** (M4 Pro, 24 GB, 20-minute interview):
+**Memory and time** (M4 Pro, 24 GB, 20-minute interview, `--llm gemma4:12b`):
 
 | Step | Peak memory | Time |
 |---|---|---|
@@ -536,6 +551,11 @@ plan on 24 GB and close other large applications. Ollama's memory grows as it
 caches across calls; the model itself needs about 8 GB with the 8K-token context
 the script requests. The time scales with the number of turns (one LLM call per
 turn), so a 90-minute interview takes about 15 minutes.
+
+The Strata path keeps the weights resident in the server (about 3.5 GB there) and
+leaves the script at detection memory: 26 turns of the synthetic interview took
+about 2 min of LLM checking on a CPU-only Windows machine. One LLM call per turn
+means the same scaling with interview length.
 
 ## Translation
 
@@ -692,7 +712,7 @@ highlighted (see "Flagging names for de-identification"):
 
 ```bash
 # Step 2 instead: flag names, then the Word document with highlights
-uv run deid_flag.py interview_transcript.txt --llm gemma4:12b
+uv run deid_flag.py interview_transcript.txt --llm swift-iq2_xs
 uv run transcript_to_docx.py interview_transcript.txt --flags interview_transcript.flags.json --speaker-name SPEAKER_00=Interviewerin --speaker-name SPEAKER_01=Befragte
 ```
 

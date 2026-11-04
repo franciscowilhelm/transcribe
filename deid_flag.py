@@ -12,8 +12,11 @@ layers and keeps everything any layer finds:
 3. An optional seed list of names known in advance (participants, schools,
    towns), also searched for everywhere.
 
-With ``--llm`` a local Ollama model then drops the flags that are clearly not
-names, such as job titles and generic nouns (see ``deid_llm.py``).
+With ``--llm`` a local LLM then drops the flags that are clearly not names,
+such as job titles and generic nouns (see ``deid_llm.py``). The model name picks
+the server: a model listed in pi's ``models.json`` (e.g. ``swift-iq2_xs`` on
+Strata) is asked over its OpenAI-compatible endpoint, any other name goes to a
+local Ollama server.
 
 Occupations and dates are deliberately not flagged: the guideline keeps them.
 
@@ -33,7 +36,8 @@ import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from deid_llm import DEFAULT_URL, check_flags, keep, ollama_ask
+from console import force_utf8
+from deid_llm import DEFAULT_URL, check_flags, keep, make_ask
 from transcript_to_docx import Turn, parse_transcript
 
 CATEGORIES = ("PERSON", "LOCATION", "ORGANIZATION")
@@ -361,11 +365,13 @@ def main() -> int:
     )
     parser.add_argument(
         "--llm", metavar="MODEL",
-        help="Local Ollama model that drops flags that are clearly not names, e.g. gemma4:12b",
+        help="Local LLM that drops flags that are clearly not names: a pi models.json "
+             "model (e.g. swift-iq2_xs on Strata), or an Ollama model (e.g. gemma4:12b)",
     )
     parser.add_argument(
         "--llm-url", default=DEFAULT_URL,
-        help=f"Ollama server; must be on this machine (default: {DEFAULT_URL})",
+        help=f"Ollama server, used when --llm is not in pi models.json; must be on this "
+             f"machine (default: {DEFAULT_URL})",
     )
     parser.add_argument(
         "--llm-think", action="store_true",
@@ -376,6 +382,7 @@ def main() -> int:
         help="Answer key (.tsv) to score the flags against; needs a single input",
     )
     args = parser.parse_args()
+    force_utf8()
     if args.key and len(args.inputs) != 1:
         parser.error("--key needs exactly one input transcript")
     detectors = {d.strip() for d in args.detectors.split(",") if d.strip()}
@@ -385,7 +392,7 @@ def main() -> int:
     try:
         transcripts = [parse_transcript(p.read_text(encoding="utf-8")) for p in args.inputs]
         seeds = read_seeds(args.seeds) if args.seeds else {}
-        ask = ollama_ask(args.llm, args.llm_url, args.llm_think) if args.llm else None
+        ask = make_ask(args.llm, args.llm_url, args.llm_think) if args.llm else None
     except (OSError, ValueError) as error:
         parser.error(str(error))
 

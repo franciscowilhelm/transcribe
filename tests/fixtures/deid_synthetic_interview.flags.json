@@ -6,7 +6,7 @@
   "spacy"
  ],
  "threshold": 0.5,
- "llm": "gemma4:12b",
+ "llm": "swift-iq2_xs",
  "flags": [
   {
    "turn": 3,
@@ -17,7 +17,7 @@
    "score": 0.994,
    "source": "gliner+gliner2",
    "verdict": "name",
-   "reason": "Ortsname"
+   "reason": "Ortsname im Kontext 'aufgewachsen in Wald'"
   },
   {
    "turn": 3,
@@ -28,7 +28,7 @@
    "score": 0.989,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Region/Ort"
+   "reason": "Region mit Eigennamen"
   },
   {
    "turn": 3,
@@ -39,7 +39,7 @@
    "score": 0.996,
    "source": "gliner+gliner2",
    "verdict": "name",
-   "reason": "Ortsname"
+   "reason": "Ortsname im Kontext 'Wald im Appenzell'"
   },
   {
    "turn": 3,
@@ -50,7 +50,7 @@
    "score": 0.994,
    "source": "gliner2",
    "verdict": "name",
-   "reason": "Kantonsname"
+   "reason": "Kanton/Region"
   },
   {
    "turn": 3,
@@ -61,7 +61,7 @@
    "score": 0.997,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Vorname"
+   "reason": "Vorname des Vaters"
   },
   {
    "turn": 3,
@@ -72,7 +72,7 @@
    "score": 0.989,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Marke/Unternehmen"
+   "reason": "Firmenname/Marke"
   },
   {
    "turn": 3,
@@ -116,7 +116,7 @@
    "score": 0.964,
    "source": "gliner2+spacy+spread",
    "verdict": "name",
-   "reason": "Firmenname (Kurzform)"
+   "reason": "Kurzform des Firmennamens Brenner Telematik AG"
   },
   {
    "turn": 3,
@@ -127,7 +127,7 @@
    "score": 0.998,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Ortsname"
+   "reason": "Ortsname/Stadt"
   },
   {
    "turn": 3,
@@ -149,7 +149,7 @@
    "score": 0.998,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Ortsname"
+   "reason": "Ortsname/Stadtteil"
   },
   {
    "turn": 3,
@@ -160,7 +160,7 @@
    "score": 0.993,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Schulname"
+   "reason": "Name einer Institution/Schule"
   },
   {
    "turn": 3,
@@ -171,7 +171,7 @@
    "score": 0.85,
    "source": "gliner+spacy+spread",
    "verdict": "name",
-   "reason": "Schulname"
+   "reason": "Ausgeschriebener Name der Institution (BBZ Seetal)"
   },
   {
    "turn": 3,
@@ -182,7 +182,7 @@
    "score": 0.986,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Kanton"
+   "reason": "Kanton mit Eigennamen"
   },
   {
    "turn": 3,
@@ -193,7 +193,7 @@
    "score": 0.998,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Vorname"
+   "reason": "Vorname der Ehefrau"
   },
   {
    "turn": 3,
@@ -204,7 +204,7 @@
    "score": 0.998,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Vorname"
+   "reason": "Vorname des Kindes"
   },
   {
    "turn": 3,
@@ -215,7 +215,7 @@
    "score": 0.998,
    "source": "gliner2",
    "verdict": "name",
-   "reason": "Vorname"
+   "reason": "Vorname des Kindes"
   },
   {
    "turn": 3,
@@ -226,7 +226,7 @@
    "score": 0.998,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Ortsname"
+   "reason": "Ortsname/Stadtteil"
   },
   {
    "turn": 3,
@@ -248,7 +248,7 @@
    "score": 0.887,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Vorname und Nachname"
+   "reason": "Personenname"
   },
   {
    "turn": 5,
@@ -259,7 +259,7 @@
    "score": 0.954,
    "source": "gliner+gliner2+spread",
    "verdict": "name",
-   "reason": "Name mit Anrede"
+   "reason": "Personenname"
   },
   {
    "turn": 5,
@@ -270,7 +270,7 @@
    "score": 0.99,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Vorname"
+   "reason": "Vorname einer Person"
   },
   {
    "turn": 5,
@@ -281,7 +281,7 @@
    "score": 0.999,
    "source": "gliner2+spacy+spread",
    "verdict": "name",
-   "reason": "Vorname und Nachname"
+   "reason": "Personenname"
   },
   {
    "turn": 5,
@@ -292,7 +292,7 @@
    "score": 0.979,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Name mit Anrede und Titel"
+   "reason": "Personenname"
   },
   {
    "turn": 5,
@@ -314,7 +314,7 @@
    "score": 0.966,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Name mit Anrede"
+   "reason": "Personenname mit Anrede"
   },
   {
    "turn": 7,
@@ -325,7 +325,7 @@
    "score": 0.999,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Vorname und Nachname"
+   "reason": "Vor- und Nachname einer Person"
   },
   {
    "turn": 7,
@@ -336,18 +336,7 @@
    "score": 0.803,
    "source": "gliner",
    "verdict": "name",
-   "reason": "Spitzname einer Person"
-  },
-  {
-   "turn": 7,
-   "start": 588,
-   "end": 605,
-   "category": "ORGANIZATION",
-   "text": "Berufsbildungsamt",
-   "score": 0.97,
-   "source": "gliner2+spacy",
-   "verdict": "name",
-   "reason": "Name einer Behörde/Organisation"
+   "reason": "Spitzname für Peter Wyss"
   },
   {
    "turn": 7,
@@ -358,7 +347,7 @@
    "score": 0.997,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Ortsname"
+   "reason": "Ortsname/Stadt"
   },
   {
    "turn": 9,
@@ -380,7 +369,7 @@
    "score": 0.993,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Vor- und Nachname einer Person"
+   "reason": "Vollständiger Name einer Person"
   },
   {
    "turn": 9,
@@ -391,7 +380,7 @@
    "score": 0.988,
    "source": "gliner2+spacy+spread",
    "verdict": "name",
-   "reason": "Name einer Firma/Organisation"
+   "reason": "Name der Firma/Lehrbetrieb"
   },
   {
    "turn": 9,
@@ -402,7 +391,7 @@
    "score": 0.997,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Name einer Firma/Organisation"
+   "reason": "Name der Firma"
   },
   {
    "turn": 9,
@@ -424,7 +413,7 @@
    "score": 0.992,
    "source": "gliner+gliner2+spread",
    "verdict": "name",
-   "reason": "Bekannte Softwaremarke/Produkt."
+   "reason": "Markenname/Softwareprodukt"
   },
   {
    "turn": 11,
@@ -435,7 +424,7 @@
    "score": 0.989,
    "source": "gliner2+spacy",
    "verdict": "name",
-   "reason": "Vorname."
+   "reason": "Vorname einer spezifischen Person"
   },
   {
    "turn": 11,
@@ -446,7 +435,7 @@
    "score": 0.992,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Vor- und Nachname."
+   "reason": "Vor- und Nachname einer spezifischen Person"
   },
   {
    "turn": 11,
@@ -457,18 +446,7 @@
    "score": 0.996,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Ortsname."
-  },
-  {
-   "turn": 11,
-   "start": 507,
-   "end": 522,
-   "category": "LOCATION",
-   "text": "Schweizer Seite",
-   "score": 0.712,
-   "source": "gliner+spread",
-   "verdict": "name",
-   "reason": "Geografische Bezeichnung/Region."
+   "reason": "Ortsname (Horn) und See (Bodensee)"
   },
   {
    "turn": 11,
@@ -479,7 +457,7 @@
    "score": 0.997,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Kantonsname."
+   "reason": "Kantonname"
   },
   {
    "turn": 11,
@@ -490,7 +468,7 @@
    "score": 0.999,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Vor- und Nachname."
+   "reason": "Vor- und Nachname einer spezifischen Person"
   },
   {
    "turn": 11,
@@ -501,7 +479,7 @@
    "score": 0.998,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Name einer Organisation."
+   "reason": "Name einer Organisation/Verbandes"
   },
   {
    "turn": 11,
@@ -512,7 +490,7 @@
    "score": 0.971,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Name einer Organisation."
+   "reason": "Name einer Organisation/Verbandes"
   },
   {
    "turn": 11,
@@ -523,7 +501,7 @@
    "score": 0.85,
    "source": "spacy+spread",
    "verdict": "name",
-   "reason": "Abkürzung eines Organisationsnamens."
+   "reason": "Abkürzung des Organisationsnamens"
   },
   {
    "turn": 13,
@@ -534,7 +512,7 @@
    "score": 0.979,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Hochschule mit Eigenname"
+   "reason": "Abkürzung für Pädagogische Hochschule Zürich (Organisation)"
   },
   {
    "turn": 13,
@@ -545,7 +523,7 @@
    "score": 0.991,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Abkürzung einer Organisation"
+   "reason": "Abkürzung für Eidgenössische Hochschule für Berufsbildung (Organisation)"
   },
   {
    "turn": 13,
@@ -556,7 +534,7 @@
    "score": 0.95,
    "source": "gliner2+spacy+spread",
    "verdict": "name",
-   "reason": "Institution und Ort"
+   "reason": "Vollständiger Name der Organisation und Ort Zollikofen"
   },
   {
    "turn": 13,
@@ -567,7 +545,7 @@
    "score": 0.989,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Abkürzung einer Organisation"
+   "reason": "Abkürzung für Eidgenössische Hochschule für Berufsbildung (Organisation)"
   },
   {
    "turn": 13,
@@ -578,7 +556,7 @@
    "score": 0.999,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Ortsname (Stadt)"
+   "reason": "Ortsname (Stadt Bern)"
   },
   {
    "turn": 13,
@@ -589,7 +567,7 @@
    "score": 0.999,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Ortsname (Stadt)"
+   "reason": "Ortsname (Stadt Bern)"
   },
   {
    "turn": 13,
@@ -600,7 +578,7 @@
    "score": 0.988,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Bekannte Marke/Organisation"
+   "reason": "Abkürzung für Schweizerische Bundesbahnen (Organisation/Firma)"
   },
   {
    "turn": 13,
@@ -611,7 +589,7 @@
    "score": 0.995,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Ortsname (Stadt)"
+   "reason": "Ortsname (Stadt Zürich)"
   },
   {
    "turn": 13,
@@ -633,7 +611,18 @@
    "score": 0.941,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Person mit Anrede und Titel"
+   "reason": "Personenname mit Anrede und Titel"
+  },
+  {
+   "turn": 14,
+   "start": 21,
+   "end": 38,
+   "category": "ORGANIZATION",
+   "text": "Berufsbildungsamt",
+   "score": 0.992,
+   "source": "gliner2+spacy",
+   "verdict": "name",
+   "reason": "Name einer spezifischen Behörde/Organisation"
   },
   {
    "turn": 15,
@@ -655,7 +644,7 @@
    "score": 0.85,
    "source": "gliner2+spacy+spread",
    "verdict": "name",
-   "reason": "Vorname und Nachname"
+   "reason": "Vollständiger Name"
   },
   {
    "turn": 15,
@@ -677,7 +666,7 @@
    "score": 0.998,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Vorname"
+   "reason": "Vorname mit Anrede"
   },
   {
    "turn": 15,
@@ -688,18 +677,7 @@
    "score": 0.993,
    "source": "gliner2+spacy+spread",
    "verdict": "name",
-   "reason": "Name einer Organisation"
-  },
-  {
-   "turn": 15,
-   "start": 1131,
-   "end": 1137,
-   "category": "LOCATION",
-   "text": "Kanton",
-   "score": 0.928,
-   "source": "gliner2",
-   "verdict": "name",
-   "reason": "Kantonsname"
+   "reason": "Organisationsname"
   },
   {
    "turn": 15,
@@ -710,7 +688,7 @@
    "score": 0.963,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Abkürzung einer Schule"
+   "reason": "Abkürzung einer Organisation"
   },
   {
    "turn": 17,
@@ -721,7 +699,7 @@
    "score": 0.984,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Abkürzung für eine Hochschule (Pädagogische Hochschule)"
+   "reason": "Abkürzung für Pädagogische Hochschule (Institution)"
   },
   {
    "turn": 17,
@@ -732,7 +710,7 @@
    "score": 0.85,
    "source": "gliner2+spacy+spread",
    "verdict": "name",
-   "reason": "Name einer Schule/Organisation"
+   "reason": "Name einer spezifischen Schule/Organisation"
   },
   {
    "turn": 17,
@@ -743,7 +721,7 @@
    "score": 0.998,
    "source": "gliner2",
    "verdict": "name",
-   "reason": "Kantonsname"
+   "reason": "Kanton (Ortsbezeichnung)"
   },
   {
    "turn": 17,
@@ -754,7 +732,7 @@
    "score": 0.999,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Ortsname"
+   "reason": "Stadt/Kanton (Ortsbezeichnung)"
   },
   {
    "turn": 17,
@@ -765,7 +743,7 @@
    "score": 0.997,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Vorname"
+   "reason": "Vorname einer Person"
   },
   {
    "turn": 19,
@@ -776,7 +754,7 @@
    "score": 0.699,
    "source": "gliner+gliner2",
    "verdict": "name",
-   "reason": "Personenname (Spitzname/Name)"
+   "reason": "Spitzname/Nachname einer Person ('der Pesche'), im Kontext als Person identifiziert."
   },
   {
    "turn": 19,
@@ -787,7 +765,7 @@
    "score": 0.97,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Name mit Anrede"
+   "reason": "Name mit Anrede ('Herr Baumgartner'), bezeichnet eine bestimmte Person."
   },
   {
    "turn": 19,
@@ -798,7 +776,7 @@
    "score": 0.965,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Name mit Anrede"
+   "reason": "Name mit Anrede ('Frau Kaufmann'), bezeichnet eine bestimmte Person."
   },
   {
    "turn": 19,
@@ -809,7 +787,7 @@
    "score": 1.0,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Name mit Anrede"
+   "reason": "Vorname ('Nicole') mit Anrede ('Frau'), bezeichnet eine bestimmte Person."
   },
   {
    "turn": 19,
@@ -820,7 +798,7 @@
    "score": 0.976,
    "source": "gliner2",
    "verdict": "name",
-   "reason": "Nachname"
+   "reason": "Nachname ('Müller'), bezeichnet eine bestimmte Person."
   },
   {
    "turn": 19,
@@ -831,7 +809,7 @@
    "score": 0.992,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Vor- und Nachname"
+   "reason": "Vor- und Nachname ('Beat Müller'), bezeichnet eine bestimmte Person."
   },
   {
    "turn": 21,
@@ -897,7 +875,7 @@
    "score": 0.85,
    "source": "spacy",
    "verdict": "name",
-   "reason": "Vorname"
+   "reason": "Vorname als Teil des Namens"
   },
   {
    "turn": 21,
@@ -930,7 +908,7 @@
    "score": 0.888,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Name einer spezifischen Schule"
+   "reason": "Abkürzung und Name einer Organisation"
   },
   {
    "turn": 21,
@@ -941,7 +919,7 @@
    "score": 0.999,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Name einer Universität"
+   "reason": "Name einer Hochschule"
   },
   {
    "turn": 21,
@@ -952,7 +930,7 @@
    "score": 0.966,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Personenname"
+   "reason": "Personenname mit Titel"
   },
   {
    "turn": 23,
@@ -963,7 +941,7 @@
    "score": 0.926,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Personenname mit Anrede und Titel"
+   "reason": "Name mit Anrede und Titel"
   },
   {
    "turn": 23,
@@ -974,7 +952,7 @@
    "score": 0.996,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Vorname und Nachname"
+   "reason": "Vor- und Nachname"
   },
   {
    "turn": 23,
@@ -985,7 +963,7 @@
    "score": 0.988,
    "source": "gliner2+spacy+spread",
    "verdict": "name",
-   "reason": "Name einer Schule"
+   "reason": "Name einer Organisation/Schule"
   },
   {
    "turn": 23,
@@ -996,7 +974,7 @@
    "score": 0.997,
    "source": "gliner2+spacy",
    "verdict": "name",
-   "reason": "Vorname"
+   "reason": "Vorname einer Person"
   },
   {
    "turn": 25,
@@ -1007,7 +985,7 @@
    "score": 0.921,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Abkürzung für eine spezifische Schule"
+   "reason": "Abkürzung einer spezifischen Schule/Organisation (Berufsbildungscenter)."
   },
   {
    "turn": 25,
@@ -1018,7 +996,7 @@
    "score": 0.995,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Person mit Anrede"
+   "reason": "Namen mit Anrede."
   },
   {
    "turn": 25,
@@ -1029,7 +1007,7 @@
    "score": 0.996,
    "source": "gliner2+spacy+spread",
    "verdict": "name",
-   "reason": "Bekannte Firma"
+   "reason": "Name eines bekannten Unternehmens."
   },
   {
    "turn": 25,
@@ -1040,7 +1018,7 @@
    "score": 0.975,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Nachname einer Person"
+   "reason": "Nachname einer Person."
   },
   {
    "turn": 25,
@@ -1051,7 +1029,7 @@
    "score": 0.998,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Ortsname/Quartier"
+   "reason": "Ortsname (Stadtteil)."
   },
   {
    "turn": 27,
@@ -1062,7 +1040,7 @@
    "score": 0.865,
    "source": "gliner",
    "verdict": "name",
-   "reason": "Ortsname"
+   "reason": "Ortsname am Zürichsee"
   },
   {
    "turn": 27,
@@ -1073,7 +1051,7 @@
    "score": 0.998,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Ortsname (See)"
+   "reason": "Eigenname des Sees"
   },
   {
    "turn": 27,
@@ -1084,7 +1062,7 @@
    "score": 0.988,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Vorname"
+   "reason": "Vorname einer Person"
   },
   {
    "turn": 27,
@@ -1095,7 +1073,7 @@
    "score": 0.998,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Name eines Gebäudes/Orts"
+   "reason": "Eigenname eines Gebäudes/Ortes"
   },
   {
    "turn": 29,
@@ -1106,7 +1084,7 @@
    "score": 0.992,
    "source": "gliner2",
    "verdict": "name",
-   "reason": "Ortsname (Gemeinde/Ort)."
+   "reason": "Ortsname (Wald ZH)"
   },
   {
    "turn": 29,
@@ -1117,7 +1095,7 @@
    "score": 0.979,
    "source": "gliner2+spacy+spread",
    "verdict": "name",
-   "reason": "Person (Verwandtschaftsverhältnis + Vorname)."
+   "reason": "Vorname einer Person"
   },
   {
    "turn": 29,
@@ -1128,7 +1106,7 @@
    "score": 0.996,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Vorname."
+   "reason": "Vorname der Mutter"
   },
   {
    "turn": 29,
@@ -1139,7 +1117,7 @@
    "score": 0.998,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Ortsname."
+   "reason": "Ortsname (Frauenfeld)"
   },
   {
    "turn": 29,
@@ -1150,7 +1128,7 @@
    "score": 0.981,
    "source": "gliner2",
    "verdict": "name",
-   "reason": "Vorname."
+   "reason": "Vorname des Schwiegervaters"
   },
   {
    "turn": 29,
@@ -1161,7 +1139,7 @@
    "score": 0.968,
    "source": "gliner2",
    "verdict": "name",
-   "reason": "Vorname."
+   "reason": "Vorname der Schwiegermutter"
   },
   {
    "turn": 29,
@@ -1172,7 +1150,7 @@
    "score": 0.98,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Name eines Vereins/Organisation."
+   "reason": "Name einer Organisation/Fussballgruppe"
   },
   {
    "turn": 29,
@@ -1183,7 +1161,7 @@
    "score": 0.984,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Vorname."
+   "reason": "Vorname des Kollegen"
   },
   {
    "turn": 29,
@@ -1194,7 +1172,7 @@
    "score": 0.959,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Vorname."
+   "reason": "Vorname einer Person"
   },
   {
    "turn": 29,
@@ -1205,7 +1183,7 @@
    "score": 0.992,
    "source": "gliner2+spacy+spread",
    "verdict": "name",
-   "reason": "Name einer Person (Name + Zusatz)."
+   "reason": "Name der Person Jürg Frey (Hund ist Teil des Satzes/Objekt)"
   },
   {
    "turn": 31,
@@ -1216,7 +1194,7 @@
    "score": 0.855,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Person mit Anrede"
+   "reason": "Person mit Anrede und Nachname"
   },
   {
    "turn": 31,
@@ -1227,7 +1205,7 @@
    "score": 0.958,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Person mit Anrede"
+   "reason": "Person mit Anrede und Nachname"
   },
   {
    "turn": 31,
@@ -1238,7 +1216,7 @@
    "score": 0.999,
    "source": "gliner+spread",
    "verdict": "name",
-   "reason": "Hochschule mit Namen"
+   "reason": "Name einer Hochschule"
   },
   {
    "turn": 31,
@@ -1249,7 +1227,7 @@
    "score": 0.994,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Vorname"
+   "reason": "Vorname der Person"
   },
   {
    "turn": 33,
@@ -1271,7 +1249,7 @@
    "score": 0.987,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Bekannte Firma"
+   "reason": "Firmenname"
   },
   {
    "turn": 35,
@@ -1282,7 +1260,7 @@
    "score": 0.986,
    "source": "gliner2+spread",
    "verdict": "name",
-   "reason": "Vorname einer Person"
+   "reason": "Vorname der Tochter"
   },
   {
    "turn": 35,
@@ -1293,7 +1271,7 @@
    "score": 0.928,
    "source": "gliner+gliner2+spread",
    "verdict": "name",
-   "reason": "Name mit Anrede"
+   "reason": "Vollständiger Name mit Anrede"
   }
  ],
  "dropped": [
@@ -1306,7 +1284,7 @@
    "score": 0.85,
    "source": "spacy",
    "verdict": "not_name",
-   "reason": "Füllwort / Diskursmarker"
+   "reason": "Füllwort"
   },
   {
    "turn": 3,
@@ -1317,7 +1295,7 @@
    "score": 0.794,
    "source": "gliner+spread",
    "verdict": "not_name",
-   "reason": "Art der Schule/Bildungsgrad"
+   "reason": "Allgemeiner Begriff für eine Schulart/Ausbildungsform, kein spezifischer Eigenname einer Institution in diesem Kontext (es folgt der Ort)"
   },
   {
    "turn": 3,
@@ -1328,7 +1306,7 @@
    "score": 0.872,
    "source": "gliner+gliner2+spacy+spread",
    "verdict": "not_name",
-   "reason": "Abschluss/Fachrichtung"
+   "reason": "Abschlussbezeichnung/Titel"
   },
   {
    "turn": 3,
@@ -1339,7 +1317,7 @@
    "score": 0.908,
    "source": "gliner2+spread",
    "verdict": "not_name",
-   "reason": "Fachbereich/Unterrichtsfach"
+   "reason": "Fachbezeichnungen/Unterrichtsfächer"
   },
   {
    "turn": 3,
@@ -1350,7 +1328,7 @@
    "score": 0.85,
    "source": "spacy+spread",
    "verdict": "not_name",
-   "reason": "Technologie/Standard"
+   "reason": "Technischer Standard/Protokoll-Abkürzung, keine Organisation"
   },
   {
    "turn": 3,
@@ -1361,7 +1339,7 @@
    "score": 0.85,
    "source": "spacy+spread",
    "verdict": "not_name",
-   "reason": "Abschlussart"
+   "reason": "Abschlussbezeichnung (Eidgenössisches Fähigkeitszeugnis)"
   },
   {
    "turn": 3,
@@ -1383,7 +1361,7 @@
    "score": 0.85,
    "source": "spacy",
    "verdict": "not_name",
-   "reason": "Höflichkeitsfloskel / Füllwort"
+   "reason": "Füllwort/Interjektion am Satzanfang"
   },
   {
    "turn": 5,
@@ -1427,7 +1405,7 @@
    "score": 0.609,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Allgemeiner Begriff"
+   "reason": "Metapher für Gruppe/Runde"
   },
   {
    "turn": 5,
@@ -1449,7 +1427,7 @@
    "score": 0.85,
    "source": "spacy",
    "verdict": "not_name",
-   "reason": "Redewendung/Füllwort"
+   "reason": "Redewendung/Ausdruck"
   },
   {
    "turn": 5,
@@ -1460,7 +1438,7 @@
    "score": 0.75,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Gattungsbegriff/Tätigkeit"
+   "reason": "Tätigkeit/Unterricht"
   },
   {
    "turn": 5,
@@ -1471,7 +1449,7 @@
    "score": 0.852,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Gattungsbegriff/Tätigkeit"
+   "reason": "Tätigkeit/Unterricht"
   },
   {
    "turn": 5,
@@ -1482,7 +1460,7 @@
    "score": 0.696,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Fachbereich/Gattungsbegriff"
+   "reason": "Fachbereich/Themenfeld"
   },
   {
    "turn": 5,
@@ -1504,7 +1482,7 @@
    "score": 1.0,
    "source": "spread",
    "verdict": "not_name",
-   "reason": "Zeitangabe"
+   "reason": "Datum/Zeitangabe"
   },
   {
    "turn": 5,
@@ -1515,7 +1493,7 @@
    "score": 1.0,
    "source": "spread",
    "verdict": "not_name",
-   "reason": "Zeitangabe"
+   "reason": "Datum/Zeitangabe"
   },
   {
    "turn": 5,
@@ -1526,7 +1504,7 @@
    "score": 0.85,
    "source": "spacy+spread",
    "verdict": "not_name",
-   "reason": "Weiterbildungsart"
+   "reason": "Abschlussbezeichnung/Kursart"
   },
   {
    "turn": 5,
@@ -1537,7 +1515,7 @@
    "score": 0.784,
    "source": "gliner",
    "verdict": "not_name",
-   "reason": "Name eines Lehrgangs/Themas"
+   "reason": "Themenfeld des Kurses"
   },
   {
    "turn": 6,
@@ -1548,7 +1526,7 @@
    "score": 0.638,
    "source": "gliner2+spread",
    "verdict": "not_name",
-   "reason": "Zeitangabe (Monat/Jahr)"
+   "reason": "Datumsangabe"
   },
   {
    "turn": 6,
@@ -1559,7 +1537,7 @@
    "score": 0.636,
    "source": "gliner2+spread",
    "verdict": "not_name",
-   "reason": "Zeitangabe (Monat/Jahr)"
+   "reason": "Datumsangabe"
   },
   {
    "turn": 7,
@@ -1570,7 +1548,18 @@
    "score": 0.798,
    "source": "gliner",
    "verdict": "not_name",
-   "reason": "Berufsbezeichnung/Funktion"
+   "reason": "Berufsbezeichnung/Funktion ohne Eigennamen"
+  },
+  {
+   "turn": 7,
+   "start": 588,
+   "end": 605,
+   "category": "ORGANIZATION",
+   "text": "Berufsbildungsamt",
+   "score": 0.97,
+   "source": "gliner2+spacy",
+   "verdict": "not_name",
+   "reason": "Behördengattungsbegriff (allgemeine Bezeichnung)"
   },
   {
    "turn": 7,
@@ -1581,7 +1570,7 @@
    "score": 0.947,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Berufsbezeichnung/Funktion"
+   "reason": "Berufsbezeichnung/Funktion ohne Eigennamen"
   },
   {
    "turn": 9,
@@ -1592,7 +1581,7 @@
    "score": 0.907,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Bezeichnung für eine Ausbildungsart"
+   "reason": "Berufsbezeichnung/Ausbildungsart"
   },
   {
    "turn": 11,
@@ -1603,7 +1592,7 @@
    "score": 0.85,
    "source": "spacy+spread",
    "verdict": "not_name",
-   "reason": "Ein Ereignis/Phänomen, keine Person oder Organisation."
+   "reason": "Pandemiebezeichnung/Zeitangabe, kein Eigenname einer Person/Org"
   },
   {
    "turn": 11,
@@ -1614,7 +1603,7 @@
    "score": 0.705,
    "source": "gliner",
    "verdict": "not_name",
-   "reason": "Abteilung/Funktion, kein Eigenname."
+   "reason": "Abteilungsgattungsbegriff, kein spezifischer Eigenname"
   },
   {
    "turn": 11,
@@ -1625,7 +1614,7 @@
    "score": 0.794,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Bezeichnung für eine Person ohne Namen."
+   "reason": "Bezeichnung für Person ohne Namen ('meine Frau')"
   },
   {
    "turn": 11,
@@ -1636,7 +1625,18 @@
    "score": 0.955,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Bezeichnung für eine Person ohne Namen."
+   "reason": "Verwandtschaftsbezeichnung ohne Namen ('meinem Schwager')"
+  },
+  {
+   "turn": 11,
+   "start": 507,
+   "end": 522,
+   "category": "LOCATION",
+   "text": "Schweizer Seite",
+   "score": 0.712,
+   "source": "gliner+spread",
+   "verdict": "not_name",
+   "reason": "Allgemeine geografische Beschreibung, kein spezifischer Eigenname"
   },
   {
    "turn": 11,
@@ -1647,7 +1647,7 @@
    "score": 0.963,
    "source": "gliner",
    "verdict": "not_name",
-   "reason": "Gattungsbegriff für eine Schule."
+   "reason": "Schultyp/Gattungsbegriff, kein spezifischer Eigenname der Schule"
   },
   {
    "turn": 11,
@@ -1658,7 +1658,7 @@
    "score": 0.974,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Gattungsbegriff für eine Schule."
+   "reason": "Schultyp/Gattungsbegriff, kein spezifischer Eigenname der Schule"
   },
   {
    "turn": 11,
@@ -1669,7 +1669,7 @@
    "score": 0.987,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Gattungsbegriff für eine Schule."
+   "reason": "Schultyp/Gattungsbegriff, kein spezifischer Eigenname der Schule"
   },
   {
    "turn": 11,
@@ -1680,7 +1680,7 @@
    "score": 0.576,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Bezeichnung für eine Organisation ohne Eigennamen."
+   "reason": "Gattungsbegriff ('den Verband'), hier als Verweis auf den vorher genannten Namen"
   },
   {
    "turn": 13,
@@ -1691,7 +1691,7 @@
    "score": 0.85,
    "source": "spacy",
    "verdict": "not_name",
-   "reason": "Verb/Teil eines Satzes"
+   "reason": "Verbteil, kein Eigenname"
   },
   {
    "turn": 13,
@@ -1702,7 +1702,7 @@
    "score": 0.63,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Verb"
+   "reason": "Verbteil, kein Eigenname"
   },
   {
    "turn": 13,
@@ -1713,7 +1713,7 @@
    "score": 0.85,
    "source": "spacy",
    "verdict": "not_name",
-   "reason": "Währung"
+   "reason": "Währungseinheit, kein Eigenname"
   },
   {
    "turn": 13,
@@ -1724,7 +1724,7 @@
    "score": 0.981,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Gattungsbegriff (Region)"
+   "reason": "Gattungsbegriff (Kanton), nicht spezifischer Name wie 'Kanton Zürich'"
   },
   {
    "turn": 13,
@@ -1746,18 +1746,7 @@
    "score": 0.945,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Bezeichnung für eine Gruppe von Personen"
-  },
-  {
-   "turn": 14,
-   "start": 21,
-   "end": 38,
-   "category": "ORGANIZATION",
-   "text": "Berufsbildungsamt",
-   "score": 0.992,
-   "source": "gliner2+spacy",
-   "verdict": "not_name",
-   "reason": "Das Berufsbildungsamt ist eine Behörde/Institution, aber im Kontext der Anonymisierung werden solche allgemeinen Institutionstypen oft nicht als Eigennamen (wie z.B. 'Kantonsrat' oder 'Schule') behandelt, sofern sie nicht spezifisch benannt sind. Es handelt sich hier um eine Funktionsbezeichnung einer Behörde."
+   "reason": "Bezeichnung für Personengruppe ohne Namen"
   },
   {
    "turn": 15,
@@ -1768,7 +1757,7 @@
    "score": 0.811,
    "source": "gliner",
    "verdict": "not_name",
-   "reason": "Berufsbezeichnung"
+   "reason": "Berufsbezeichnung/Funktion"
   },
   {
    "turn": 15,
@@ -1790,7 +1779,7 @@
    "score": 0.85,
    "source": "spacy+spread",
    "verdict": "not_name",
-   "reason": "Weiterbildungsart (CAS)"
+   "reason": "Abschluss-/Weiterbildungsart"
   },
   {
    "turn": 15,
@@ -1801,7 +1790,7 @@
    "score": 0.56,
    "source": "gliner",
    "verdict": "not_name",
-   "reason": "Allgemeiner Begriff"
+   "reason": "Dokumenttyp"
   },
   {
    "turn": 15,
@@ -1823,7 +1812,7 @@
    "score": 0.942,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Branchenbezeichnung"
+   "reason": "Branche/Gattungsbegriff"
   },
   {
    "turn": 15,
@@ -1834,7 +1823,7 @@
    "score": 0.85,
    "source": "spacy",
    "verdict": "not_name",
-   "reason": "Allgemeiner Begriff"
+   "reason": "Gattungsbegriff (Anträge)"
   },
   {
    "turn": 15,
@@ -1845,7 +1834,7 @@
    "score": 0.971,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Gattungsbegriff/Schulbereich"
+   "reason": "Bildungsbereich/Gattungsbegriff"
   },
   {
    "turn": 15,
@@ -1856,7 +1845,18 @@
    "score": 0.733,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Gattungsbegriff"
+   "reason": "Gattungsbegriff (Schule)"
+  },
+  {
+   "turn": 15,
+   "start": 1131,
+   "end": 1137,
+   "category": "LOCATION",
+   "text": "Kanton",
+   "score": 0.928,
+   "source": "gliner2",
+   "verdict": "not_name",
+   "reason": "Gattungsbegriff (Kanton)"
   },
   {
    "turn": 16,
@@ -1867,7 +1867,7 @@
    "score": 0.85,
    "source": "spacy",
    "verdict": "not_name",
-   "reason": "Adverb, keine Bezeichnung für Person, Ort oder Organisation."
+   "reason": "Adjektiv/Adverb, keine Person"
   },
   {
    "turn": 17,
@@ -1889,7 +1889,7 @@
    "score": 1.0,
    "source": "spread",
    "verdict": "not_name",
-   "reason": "Zeitangabe"
+   "reason": "Datum/Zeitangabe"
   },
   {
    "turn": 17,
@@ -1900,7 +1900,7 @@
    "score": 0.974,
    "source": "gliner2+spread",
    "verdict": "not_name",
-   "reason": "Weiterbildungsart (Certificate of Advanced Studies)"
+   "reason": "Bezeichnung für Weiterbildungsart/CAS"
   },
   {
    "turn": 17,
@@ -1911,7 +1911,7 @@
    "score": 0.922,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Funktion/Bereich"
+   "reason": "Gattungsbegriff/Funktion"
   },
   {
    "turn": 17,
@@ -1944,7 +1944,7 @@
    "score": 0.923,
    "source": "gliner2+spread",
    "verdict": "not_name",
-   "reason": "Weiterbildungsart (Certificate of Advanced Studies)"
+   "reason": "Abkürzung für eine Weiterbildungsart (Certificate of Advanced Studies), kein Eigenname einer Organisation."
   },
   {
    "turn": 19,
@@ -1955,7 +1955,7 @@
    "score": 0.85,
    "source": "spacy",
    "verdict": "not_name",
-   "reason": "Bezeichnung für einen Lehrgang/eine Ausbildung"
+   "reason": "Bezeichnung für einen Lehrgang/Ausbildungsgang, keine spezifische Organisationsbezeichnung."
   },
   {
    "turn": 19,
@@ -1966,7 +1966,7 @@
    "score": 0.709,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Gattungsbegriff für eine Gruppe von Personen"
+   "reason": "Gattungsbegriff für eine Gruppe von Lernenden, kein Eigenname."
   },
   {
    "turn": 19,
@@ -1977,7 +1977,7 @@
    "score": 0.875,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Berufsbezeichnung"
+   "reason": "Berufsbezeichnung/Funktion, kein Eigenname."
   },
   {
    "turn": 19,
@@ -1988,7 +1988,7 @@
    "score": 0.847,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Berufsbezeichnung/Funktion"
+   "reason": "Berufsbezeichnung/Funktion, kein Eigenname."
   },
   {
    "turn": 19,
@@ -1999,7 +1999,7 @@
    "score": 0.85,
    "source": "spacy",
    "verdict": "not_name",
-   "reason": "Themenbereich/Aufgabengebiet"
+   "reason": "Themenbezeichnung/Aufgabenbereich, kein Eigenname eines Ortes."
   },
   {
    "turn": 19,
@@ -2010,7 +2010,7 @@
    "score": 0.901,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Abteilung/Bereich (kein Eigenname)"
+   "reason": "Abteilungsbezeichnung (allgemeiner Begriff), keine spezifische Organisations-Eigenname wie 'Firma X'."
   },
   {
    "turn": 20,
@@ -2021,7 +2021,7 @@
    "score": 0.588,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Bezeichnung für eine Art von Ausbildung/Weiterbildung, kein Eigenname."
+   "reason": "Allgemeiner Begriff für eine Ausbildung/Weiterbildung, kein Eigenname"
   },
   {
    "turn": 21,
@@ -2032,7 +2032,7 @@
    "score": 0.857,
    "source": "gliner2+spacy",
    "verdict": "not_name",
-   "reason": "Gattungsbegriff für Schulen"
+   "reason": "Gattungsbegriff für Schulform"
   },
   {
    "turn": 21,
@@ -2065,7 +2065,7 @@
    "score": 0.85,
    "source": "spacy+spread",
    "verdict": "not_name",
-   "reason": "Bezeichnung für eine Person ohne Namen"
+   "reason": "Bezeichnung ohne Eigennamen"
   },
   {
    "turn": 22,
@@ -2076,7 +2076,7 @@
    "score": 0.85,
    "source": "spacy",
    "verdict": "not_name",
-   "reason": "Allgemeiner Begriff für Feedback, keine Bezeichnung für einen Ort oder eine Person."
+   "reason": "Allgemeiner Begriff für Feedback/Rückmeldungen, kein Eigenname."
   },
   {
    "turn": 23,
@@ -2098,7 +2098,7 @@
    "score": 0.85,
    "source": "spacy+spread",
    "verdict": "not_name",
-   "reason": "Weiterbildungsart (Certificate of Advanced Studies)"
+   "reason": "Abschluss-/Weiterbildungsart"
   },
   {
    "turn": 23,
@@ -2109,7 +2109,7 @@
    "score": 0.981,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Gattungsbegriff für eine Gruppe von Personen"
+   "reason": "Gattungsbegriff für Kollegium/Team"
   },
   {
    "turn": 23,
@@ -2131,7 +2131,7 @@
    "score": 0.873,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Gattungsbegriff für eine Institution"
+   "reason": "Gattungsbegriff für eine Institution, kein Eigenname."
   },
   {
    "turn": 25,
@@ -2142,7 +2142,7 @@
    "score": 0.843,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Bezeichnung für ein Gebäude/Gebäudeumfeld"
+   "reason": "Allgemeines Wort für das Gebäude/Gebäudekomplex, kein Eigenname."
   },
   {
    "turn": 25,
@@ -2153,7 +2153,7 @@
    "score": 0.949,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Berufsbezeichnung/Funktion"
+   "reason": "Berufsbezeichnung/Funktion."
   },
   {
    "turn": 25,
@@ -2164,7 +2164,7 @@
    "score": 0.975,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Berufsbezeichnung/Funktion"
+   "reason": "Berufsbezeichnung/Funktion."
   },
   {
    "turn": 25,
@@ -2175,7 +2175,7 @@
    "score": 0.882,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Berufsbezeichnung/Funktion"
+   "reason": "Berufsbezeichnung/Funktion."
   },
   {
    "turn": 25,
@@ -2186,7 +2186,7 @@
    "score": 0.863,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Abteilung/Fachbereich"
+   "reason": "Fachbereich/Abteilungsbegriff, keine Organisation mit Eigennamen."
   },
   {
    "turn": 27,
@@ -2208,7 +2208,7 @@
    "score": 0.85,
    "source": "spacy",
    "verdict": "not_name",
-   "reason": "Bezeichnung für eine Person ohne Namen (mein Zuhause)"
+   "reason": "Allgemeiner Begriff für das Zuhause"
   },
   {
    "turn": 27,
@@ -2219,7 +2219,7 @@
    "score": 0.993,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Gattungsbegriff (der See)"
+   "reason": "Gattungsbegriff für See"
   },
   {
    "turn": 27,
@@ -2230,7 +2230,7 @@
    "score": 0.884,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Gattungsbegriff (Sitzmöbel)"
+   "reason": "Gegenstand/Möbelstück"
   },
   {
    "turn": 27,
@@ -2241,7 +2241,7 @@
    "score": 0.987,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Bezeichnung für eine Person ohne Namen"
+   "reason": "Bezeichnung ohne Eigennamen"
   },
   {
    "turn": 27,
@@ -2252,7 +2252,7 @@
    "score": 0.929,
    "source": "gliner2+spread",
    "verdict": "not_name",
-   "reason": "Weiterbildungsart"
+   "reason": "Abschlussbezeichnung/Weiterbildung"
   },
   {
    "turn": 27,
@@ -2263,7 +2263,7 @@
    "score": 0.85,
    "source": "spacy",
    "verdict": "not_name",
-   "reason": "Ereignis/Gattungsbegriff"
+   "reason": "Veranstaltungsbegriff"
   },
   {
    "turn": 28,
@@ -2274,7 +2274,7 @@
    "score": 0.811,
    "source": "gliner+gliner2+spread",
    "verdict": "not_name",
-   "reason": "Bezeichnung für eine Gruppe von Personen ohne Namen."
+   "reason": "Bezeichnung für Personen ohne Eigennamen ('meine Familie')"
   },
   {
    "turn": 28,
@@ -2285,7 +2285,7 @@
    "score": 0.563,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Gattungsbegriff für Personen."
+   "reason": "Allgemeiner Gattungsbegriff für Menschen"
   },
   {
    "turn": 28,
@@ -2296,7 +2296,7 @@
    "score": 0.761,
    "source": "gliner",
    "verdict": "not_name",
-   "reason": "Metaphorischer Begriff für eine Karriere/Entwicklung, kein Ortsname."
+   "reason": "Metaphorische Bezeichnung für Lebensweg/Berufsweg, kein Ort"
   },
   {
    "turn": 29,
@@ -2307,7 +2307,7 @@
    "score": 0.85,
    "source": "spacy",
    "verdict": "not_name",
-   "reason": "Adjektiv/Beschreibung, keine Person oder Organisation."
+   "reason": "Adjektiv/Fragment am Satzanfang"
   },
   {
    "turn": 29,
@@ -2318,7 +2318,7 @@
    "score": 0.934,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Gattungsbegriff für ein Gebäude/Grundstück."
+   "reason": "Gattungsbegriff für Bauernhof"
   },
   {
    "turn": 29,
@@ -2329,7 +2329,7 @@
    "score": 0.68,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Bezeichnung für eine Person ohne Namen."
+   "reason": "Bezeichnung ohne Namen (mein Vater)"
   },
   {
    "turn": 29,
@@ -2340,7 +2340,7 @@
    "score": 0.812,
    "source": "gliner+gliner2",
    "verdict": "not_name",
-   "reason": "Berufsbezeichnung."
+   "reason": "Berufsbezeichnung"
   },
   {
    "turn": 29,
@@ -2351,7 +2351,7 @@
    "score": 0.53,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Berufsbezeichnung/Funktion."
+   "reason": "Berufsbezeichnung/Funktion"
   },
   {
    "turn": 29,
@@ -2362,7 +2362,7 @@
    "score": 0.962,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Bezeichnung für eine Person ohne Namen."
+   "reason": "Umgangssprachliche Bezeichnung für Junge"
   },
   {
    "turn": 29,
@@ -2373,7 +2373,7 @@
    "score": 0.919,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Landwirtschaftlicher Begriff/Tätigkeit."
+   "reason": "Tätigkeit/Aktivität"
   },
   {
    "turn": 29,
@@ -2384,7 +2384,7 @@
    "score": 0.746,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Gattungsbegriff für eine Gruppe/Treffpunkt."
+   "reason": "Gattungsbegriff für Treffen"
   },
   {
    "turn": 29,
@@ -2395,7 +2395,7 @@
    "score": 0.843,
    "source": "gliner+spread",
    "verdict": "not_name",
-   "reason": "Berufsbezeichnung/Funktion."
+   "reason": "Titel/Funktion als Anrede, kein Eigenname"
   },
   {
    "turn": 31,
@@ -2417,7 +2417,7 @@
    "score": 0.85,
    "source": "spacy",
    "verdict": "not_name",
-   "reason": "Funktion/Position"
+   "reason": "Stellenbezeichnung/Funktion"
   },
   {
    "turn": 31,
@@ -2428,7 +2428,7 @@
    "score": 0.977,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Gremium/Funktion (kein Eigenname)"
+   "reason": "Gattungsbegriff für Gremium"
   },
   {
    "turn": 31,
@@ -2439,7 +2439,7 @@
    "score": 0.842,
    "source": "gliner+spread",
    "verdict": "not_name",
-   "reason": "Weiterbildungsart"
+   "reason": "Abschlussbezeichnung/Weiterbildung"
   },
   {
    "turn": 31,
@@ -2450,7 +2450,7 @@
    "score": 0.707,
    "source": "gliner+gliner2",
    "verdict": "not_name",
-   "reason": "Gattungsbegriff/Raum"
+   "reason": "Gattungsbegriff für Raum"
   },
   {
    "turn": 31,
@@ -2494,7 +2494,7 @@
    "score": 0.85,
    "source": "spacy",
    "verdict": "not_name",
-   "reason": "Zeitpunkt/Termin"
+   "reason": "Zeitangabe/Terminart"
   },
   {
    "turn": 33,
@@ -2502,7 +2502,7 @@
    "end": 615,
    "category": "PERSON",
    "text": "insgesamt",
-   "score": 0.659,
+   "score": 0.66,
    "source": "gliner",
    "verdict": "not_name",
    "reason": "Adverb/Füllwort"
@@ -2538,7 +2538,7 @@
    "score": 0.904,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Metaphorische Bezeichnung"
+   "reason": "Berufsbezeichnung/Funktion"
   },
   {
    "turn": 33,
@@ -2549,7 +2549,7 @@
    "score": 0.881,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Metaphorische Bezeichnung"
+   "reason": "Metapher/Objekt"
   },
   {
    "turn": 34,
@@ -2560,7 +2560,7 @@
    "score": 0.85,
    "source": "spacy+spread",
    "verdict": "not_name",
-   "reason": "Höflichkeitsformel / Dankesbekundung"
+   "reason": "Floskel/Grussformel"
   },
   {
    "turn": 35,
@@ -2571,7 +2571,7 @@
    "score": 0.85,
    "source": "spacy",
    "verdict": "not_name",
-   "reason": "Füllwort"
+   "reason": "Füllwort/Ausdruck der Unsicherheit"
   },
   {
    "turn": 35,
@@ -2582,7 +2582,7 @@
    "score": 0.987,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Gattungsbegriff für eine Institution"
+   "reason": "Gattungsbegriff für Institution"
   },
   {
    "turn": 35,
@@ -2593,7 +2593,7 @@
    "score": 0.934,
    "source": "gliner+gliner2",
    "verdict": "not_name",
-   "reason": "Bezeichnung für eine Person ohne Namen"
+   "reason": "Bezeichnung ohne Eigennamen ('mein Papi')"
   },
   {
    "turn": 35,
@@ -2604,7 +2604,7 @@
    "score": 0.969,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Abteilung/Funktion"
+   "reason": "Berufsbezeichnung/Funktion"
   },
   {
    "turn": 35,
@@ -2615,7 +2615,7 @@
    "score": 0.947,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Allgemeiner Raum/Gebäudeteil"
+   "reason": "Metaphorischer Begriff für den Arbeitsplatz, kein spezifischer Ortsname"
   },
   {
    "turn": 35,
@@ -2626,7 +2626,7 @@
    "score": 0.904,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Berufsbezeichnung/Gattungsbegriff"
+   "reason": "Berufsbezeichnung/Personengruppe ohne Namen"
   },
   {
    "turn": 35,
@@ -2637,7 +2637,7 @@
    "score": 0.974,
    "source": "gliner2+spacy",
    "verdict": "not_name",
-   "reason": "Weiterbildungsart/Prozess"
+   "reason": "Tätigkeit/Maßnahme, keine Organisation"
   },
   {
    "turn": 35,
@@ -2648,7 +2648,7 @@
    "score": 0.959,
    "source": "gliner2",
    "verdict": "not_name",
-   "reason": "Abteilung"
+   "reason": "Abteilungsbezeichnung (Gattungsbegriff), kein spezifischer Eigenname der Firma/Schule"
   }
  ]
 }
