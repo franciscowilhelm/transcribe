@@ -23,8 +23,21 @@ uv run transcribe.py interview.mp4
 This writes `interview_transcript.txt` next to the input. Add `-f srt` for subtitles,
 `-t` for a `[mm:ss]` marker every 30 seconds, or `--speakers 2` to label who speaks.
 
-For interviews, the usual route is Cohere with speaker labels, then a Word document
-for checking against the audio:
+For interviews, the simplest route is the interactive wizard. It asks for the
+files, which steps to run (transcription, de-identification flags, LLM check, Word
+document), and, after showing each speaker's first lines, what to call them:
+
+```bash
+uv run interview.py
+```
+
+`--dry-run` asks everything and prints the commands without running them. Several
+interviews can go through together, so a name found in one is flagged in all. The
+wizard pauses before flagging, because flags must match the final `.txt`: correct
+the transcript first, then run the wizard again on the `_transcript.txt` files.
+
+The same steps by hand: Cohere with speaker labels, then a Word document for
+checking against the audio:
 
 ```bash
 uv run transcribe.py interview.m4a -e cohere --speakers 2
@@ -41,6 +54,7 @@ and the other options.
 
 | Script | Purpose | GPU backends |
 |---|---|---|
+| `interview.py` | Interactive wizard: transcription, name flags and Word documents in one go | (as the scripts it runs) |
 | `transcribe.py` | Transcription, optionally with speaker labels (`--speakers`) | MPS/Metal, CUDA, **XPU** (hf only), CPU |
 | `translate.py` | NLLB translation of text and SRT files | CUDA, MPS, CPU |
 | `format_transcript.py` | spaCy sentence segmentation of transcripts | — |
