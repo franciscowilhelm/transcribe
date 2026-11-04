@@ -70,6 +70,9 @@ flags. Produces one `.flags.json` per transcript.
 pi links in `~/.pi/agent/models.json` — endpoint, API key and output cap are read
 from that file, so there is no model pull and no extra RAM in the script (the
 weights stay resident in the server, ~3.5 GB; 26 turns checked in ~2 min on CPU).
+If Strata was closed to free VRAM for Cohere, start it again; the script says
+it is not available, runs detection, then waits for it (retry every 10 s, Enter
+retries, `s` skips).
 Any other model name goes to a local Ollama server: `--llm gemma4:12b` needs
 `ollama pull gemma4:12b` (~7.7 GB; ~3 min per 20-min interview on the M4 Pro, where
 Ollama uses Metal). Ollama picks its GPU itself; the torch extras do not affect it. Omit `--llm` for 100 % recall with ~60 % of flags being real names.

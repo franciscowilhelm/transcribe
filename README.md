@@ -561,6 +561,15 @@ for no reasoning, which is what keeps the check fast, and `--llm-think` leaves
 reasoning on. On Ollama, `--llm-think` is the only switch: it made a run about
 four times slower here without better results.
 
+**When the LLM server is not running.** On a GPU machine the Strata server is
+usually closed during transcription to leave the VRAM to Cohere. `deid_flag.py`
+checks the server at the start and, if it is down, says so and runs detection
+first. When the LLM check is due it waits: it retries every 10 s, Enter retries at
+once, and `s` then Enter skips the check (every flag is kept; the `.flags.json`
+then records `"llm": null`). If the server drops mid-run, the check waits again and
+repeats the failed turn. Without a terminal (output piped to a log) it waits up to
+30 min, or `--llm-wait MINUTES`, then continues without the check.
+
 **Downloads** (once, on the first run): about 1.1 GB each for the two GLiNER
 models from Hugging Face. `swift-iq2_xs` needs no download, the Strata server has
 the weights. `gemma4:12b` through Ollama needs 7.7 GB. No Hugging Face token is

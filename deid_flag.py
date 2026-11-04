@@ -34,10 +34,11 @@ import json
 import re
 import sys
 from dataclasses import asdict, dataclass
+from functools import partial
 from pathlib import Path
 
 from console import force_utf8
-from deid_llm import DEFAULT_URL, check_flags, keep, make_ask
+from deid_llm import DEFAULT_URL, check_flags, keep, make_ask, wait_until_ready
 from transcript_to_docx import Turn, parse_transcript
 
 CATEGORIES = ("PERSON", "LOCATION", "ORGANIZATION")
@@ -374,6 +375,11 @@ def main() -> int:
              f"machine (default: {DEFAULT_URL})",
     )
     parser.add_argument(
+        "--llm-wait", type=float, metavar="MINUTES",
+        help="How long to wait for a stopped LLM server before going on without the "
+             "check (default: until it is up or you skip, in a terminal; 30 otherwise)",
+    )
+    parser.add_argument(
         "--llm-think", action="store_true",
         help="Let the LLM reason before each verdict (about ten times slower)",
     )
@@ -396,6 +402,14 @@ def main() -> int:
     except (OSError, ValueError) as error:
         parser.error(str(error))
 
+    if ask and (reason := ask.probe()) is not None:
+        # Typical on a GPU box: the LLM server was closed to free VRAM for transcription.
+        print(f"⚠ {ask.label} is not available yet ({reason}). Start it now; "
+              "detection runs first, and the LLM check waits for it.", flush=True)
+    wait = partial(
+        wait_until_ready, max_wait=None if args.llm_wait is None else args.llm_wait * 60
+    )
+
     print(f"Loading detectors: {', '.join(sorted(detectors))}...", flush=True)
     analyzer = build_analyzer(args.threshold, detectors)
     flags = []
@@ -412,9 +426,12 @@ def main() -> int:
     for path, turns, transcript_flags in zip(args.inputs, transcripts, flags):
         transcript_flags = finalize(turns, transcript_flags)
         dropped = []
-        if ask:
+        # Wait here, before announcing the check, so a skip is recorded as no check
+        checked = bool(ask) and not ask.skipped and wait(ask, lambda m: print(m, flush=True))
+        if checked:
             print(f"Checking {len(transcript_flags)} flags in {path.name} with {args.llm}...")
-            check_flags(turns, transcript_flags, ask, progress=lambda m: print(m, flush=True))
+            check_flags(turns, transcript_flags, ask, progress=lambda m: print(m, flush=True),
+                        wait=wait)
             dropped = [f for f in transcript_flags if not keep(f)]
             transcript_flags = [f for f in transcript_flags if keep(f)]
         output = path.with_suffix(".flags.json")
@@ -422,14 +439,23 @@ def main() -> int:
             "transcript": path.name,
             "detectors": sorted(detectors),
             "threshold": args.threshold,
-            "llm": args.llm,
+            # None when the check was skipped because the server never came up
+            "llm": args.llm if checked else None,
+            "llm_incomplete": checked and ask.skipped,
             "flags": [asdict(flag) for flag in transcript_flags],
             # Kept for checking the LLM's judgement; the Word document ignores these
             "dropped": [asdict(flag) for flag in dropped],
         }, ensure_ascii=False, indent=1), encoding="utf-8")
         counts = {c: sum(f.category == c for f in transcript_flags) for c in CATEGORIES}
         summary = ", ".join(f"{n} {c.lower()}" for c, n in counts.items())
-        llm_note = f", {len(dropped)} dropped by the LLM" if ask else ""
+        if not ask:
+            llm_note = ""
+        elif not checked:
+            llm_note = ", no LLM check (server not available), all flags kept"
+        elif ask.skipped:
+            llm_note = f", {len(dropped)} dropped by the LLM before it was skipped"
+        else:
+            llm_note = f", {len(dropped)} dropped by the LLM"
         print(f"✓ {len(transcript_flags)} flags ({summary}){llm_note} → {output}")
         if args.key:
             print(evaluate(turns, transcript_flags, args.key))

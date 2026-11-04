@@ -151,3 +151,98 @@ def test_strata_ask_reports_an_empty_answer_as_a_failed_turn(tmp_path, monkeypat
     ask = make_ask("swift-iq2_xs", DEFAULT_URL, False)
     with pytest.raises(ValueError, match="empty answer"):
         ask("sys", "prompt")
+
+
+class FakeLLM(deid_llm.LocalLLM):
+    """Server states come from a list: None is up, a string is why it is down."""
+
+    def __init__(self, states, answers=None):
+        self.states = list(states)
+        self.calls = 0
+        self.answers = list(answers or [])
+        super().__init__(self._answer, self._probe, "fake-model at http://127.0.0.1:8080/v1")
+
+    def _probe(self):
+        return self.states.pop(0) if len(self.states) > 1 else self.states[0]
+
+    def _answer(self, system, prompt):
+        self.calls += 1
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+def keys(*pressed):
+    pressed = list(pressed)
+    return lambda timeout: pressed.pop(0) if pressed else None
+
+
+def test_wait_retries_until_the_server_comes_up(monkeypatch):
+    messages = []
+    llm = FakeLLM(["not reachable", "not reachable", "still loading the model", None])
+    assert deid_llm.wait_until_ready(llm, messages.append, key=keys(), interactive=True)
+    assert "not available: not reachable" in messages[0]
+    assert "Enter to retry" in messages[1]
+    assert any("still loading" in m for m in messages)
+    assert messages[-1].startswith("✓")
+
+
+def test_wait_can_be_skipped_with_s_and_then_stays_skipped():
+    llm = FakeLLM(["not reachable"])
+    assert not deid_llm.wait_until_ready(llm, lambda _: None, key=keys("", "s"), interactive=True)
+    assert llm.skipped
+    assert not deid_llm.wait_until_ready(llm, lambda _: None, key=keys(), interactive=True)
+
+
+def test_wait_gives_up_unattended_after_max_wait(monkeypatch):
+    clock = iter(range(0, 10_000, 10))
+    monkeypatch.setattr(deid_llm.time, "monotonic", lambda: next(clock))
+    messages = []
+    llm = FakeLLM(["not reachable"])
+    assert not deid_llm.wait_until_ready(
+        llm, messages.append, max_wait=30, key=keys(), interactive=False
+    )
+    assert llm.skipped and "Gave up" in messages[-1]
+    assert "for up to 0.5 min" in messages[1]
+
+
+def test_check_flags_waits_for_the_server_before_the_first_call():
+    turns = parse_transcript(SAMPLE)
+    answer = {"items": [{"id": i, "verdict": "not_name"} for i in range(3)]}
+    llm = FakeLLM([None], answers=[answer])
+    order = []
+    llm._ask = lambda system, prompt: order.append("ask") or answer
+    check_flags(turns, flags(), llm, wait=lambda ask, progress: order.append("wait") or True)
+    assert order == ["wait", "ask"]
+
+
+def test_check_flags_retries_a_turn_when_the_server_drops():
+    import urllib.error
+
+    turns = parse_transcript(SAMPLE)
+    refused = urllib.error.URLError(ConnectionRefusedError(61, "Connection refused"))
+    ok = {"items": [{"id": i, "verdict": "name"} for i in range(3)]}
+    llm = FakeLLM(["not reachable"], answers=[refused, ok])
+    waits = []
+    checked = check_flags(turns, flags(), llm, wait=lambda ask, progress: waits.append(1) or True)
+    assert len(waits) == 2  # once up front, once after the refused call
+    assert llm.calls == 2
+    assert all(f.verdict == "name" for f in checked)
+
+
+def test_check_flags_keeps_everything_when_the_wait_is_skipped():
+    turns = parse_transcript(SAMPLE)
+    llm = FakeLLM(["not reachable"])
+    checked = check_flags(turns, flags(), llm, wait=lambda ask, progress: False)
+    assert llm.calls == 0
+    assert all(keep(f) and f.verdict == "unsure" for f in checked)
+
+
+def test_server_down_tells_refused_from_slow_or_bad_answers():
+    import urllib.error
+
+    assert deid_llm.server_down(urllib.error.URLError(ConnectionRefusedError()))
+    assert not deid_llm.server_down(urllib.error.URLError(TimeoutError()))
+    assert not deid_llm.server_down(TimeoutError())
+    assert not deid_llm.server_down(ValueError("bad json"))

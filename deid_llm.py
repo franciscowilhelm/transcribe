@@ -19,6 +19,10 @@ Two servers are supported and picked by the model name in ``--llm``:
 from __future__ import annotations
 
 import json
+import os
+import sys
+import time
+import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -120,6 +124,7 @@ def resolve_model(model: str, path: Path | None = None) -> dict | None:
             return {
                 "provider": name,
                 "model": model,
+                "base_url": base_url,
                 "endpoint": f"{base_url}/chat/completions",
                 "api_key": api_key,
                 "max_tokens": max_tokens,
@@ -196,11 +201,157 @@ def strata_ask(
     return ask
 
 
-def make_ask(model: str, url: str, think: bool) -> Ask:
+# How often an unavailable server is asked again, and how long a run without a
+# terminal waits for it before going on without the LLM check.
+RETRY_SECONDS = 10
+UNATTENDED_WAIT_SECONDS = 30 * 60
+
+
+class LocalLLM:
+    """An ``Ask`` plus a way to tell whether its server is up.
+
+    The server is often not running yet: on a GPU box Strata is closed during
+    transcription to free VRAM for Cohere. ``probe`` returns None when the
+    server answers, otherwise a short reason, so the check can wait for it.
+    """
+
+    def __init__(self, ask: Ask, probe: Callable[[], str | None], label: str):
+        self._ask = ask
+        self.probe = probe
+        self.label = label
+        self.skipped = False  # set when the user or a timeout gives up on it
+
+    def __call__(self, system: str, prompt: str) -> dict:
+        return self._ask(system, prompt)
+
+
+def http_probe(url: str, headers: dict[str, str] | None = None) -> str | None:
+    """None if ``url`` answers 200; else why not. 503 means "still loading"."""
+    request = urllib.request.Request(url, headers=headers or {})
+    try:
+        with urllib.request.urlopen(request, timeout=5):
+            return None
+    except urllib.error.HTTPError as error:
+        if error.code == 503:
+            return "still loading the model"
+        return None  # the server answers; the call itself will report real errors
+    except (urllib.error.URLError, OSError) as error:
+        reason = getattr(error, "reason", error)
+        return f"not reachable ({reason})"
+
+
+def ollama_probe(url: str, model: str) -> Callable[[], str | None]:
+    tags_url = f"{check_local_url(url)}/api/tags"
+    wanted = model if ":" in model else f"{model}:latest"
+
+    def probe() -> str | None:
+        try:
+            with urllib.request.urlopen(tags_url, timeout=5) as response:
+                names = {m.get("name") for m in json.loads(response.read()).get("models", [])}
+        except (urllib.error.URLError, OSError, ValueError) as error:
+            return f"not reachable ({getattr(error, 'reason', error)})"
+        if wanted not in names:
+            return f"running, but {model} is not pulled (ollama pull {model})"
+        return None
+
+    return probe
+
+
+def make_ask(model: str, url: str, think: bool) -> LocalLLM:
     """Pick the server for ``model``: models.json endpoint if listed, else Ollama."""
-    if resolve_model(model) is not None:
-        return strata_ask(model, think)
-    return ollama_ask(model, url, think)
+    target = resolve_model(model)
+    if target is not None:
+        headers = {"Authorization": f"Bearer {target['api_key']}"}
+        return LocalLLM(
+            strata_ask(model, think),
+            lambda: http_probe(f"{target['base_url']}/models", headers),
+            f"{model} at {target['base_url']}",
+        )
+    return LocalLLM(
+        ollama_ask(model, url, think), ollama_probe(url, model), f"Ollama {model} at {url}"
+    )
+
+
+def read_key(timeout: float) -> str | None:
+    """Wait up to ``timeout`` s for a key: "" for Enter, a lowercase letter, or None.
+
+    Without a terminal (e.g. output piped to a log) it only waits.
+    """
+    if not (sys.stdin and sys.stdin.isatty()):
+        time.sleep(timeout)
+        return None
+    if os.name == "nt":
+        import msvcrt
+
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            if msvcrt.kbhit():
+                key = msvcrt.getwch()
+                return "" if key in "\r\n" else key.lower()
+            time.sleep(0.05)
+        return None
+    import select
+
+    ready, _, _ = select.select([sys.stdin], [], [], timeout)
+    return sys.stdin.readline().strip().lower()[:1] if ready else None
+
+
+def wait_until_ready(
+    llm,
+    progress: Callable[[str], None] = print,
+    max_wait: float | None = None,
+    key: Callable[[float], str | None] = read_key,
+    interactive: bool | None = None,
+) -> bool:
+    """Block until the LLM server answers; False if the user skips or time runs out.
+
+    Retries every RETRY_SECONDS. In a terminal, Enter retries at once and "s"
+    skips the LLM check (every flag is then kept). Without a terminal it gives
+    up after UNATTENDED_WAIT_SECONDS unless ``max_wait`` says otherwise.
+    """
+    probe = getattr(llm, "probe", None)
+    if probe is None or llm.skipped:
+        return not getattr(llm, "skipped", False)
+    reason = probe()
+    if reason is None:
+        return True
+    if interactive is None:
+        interactive = bool(sys.stdin and sys.stdin.isatty())
+    if max_wait is None and not interactive:
+        max_wait = UNATTENDED_WAIT_SECONDS
+    progress(f"⚠ {llm.label} is not available: {reason}.")
+    if interactive:
+        progress(f"  Start it now. Retrying every {RETRY_SECONDS} s; press Enter to retry "
+                 "now, or s and Enter to skip the LLM check (every flag is kept).")
+    else:
+        progress(f"  Start it now. Retrying every {RETRY_SECONDS} s for up to "
+                 f"{max_wait / 60:g} min, then continuing without the LLM check.")
+    started = time.monotonic()
+    while True:
+        if key(RETRY_SECONDS) == "s":
+            progress("  Skipping the LLM check; every flag is kept.")
+            llm.skipped = True
+            return False
+        reason = probe()
+        if reason is None:
+            progress(f"✓ {llm.label} is available, continuing.")
+            return True
+        waited = time.monotonic() - started
+        if max_wait is not None and waited >= max_wait:
+            progress(f"  Gave up after {int(waited) // 60}:{int(waited) % 60:02d}; "
+                     "every flag is kept.")
+            llm.skipped = True
+            return False
+        progress(f"  still not available ({reason}), waited {int(waited) // 60}:{int(waited) % 60:02d}")
+
+
+def server_down(error: Exception) -> bool:
+    """A refused or reset connection, not a slow or bad answer."""
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code == 503
+    if isinstance(error, urllib.error.URLError):
+        return not isinstance(error.reason, TimeoutError)
+    return isinstance(error, ConnectionError)
 
 
 def ollama_ask(
@@ -244,19 +395,37 @@ def build_prompt(text: str, spans: list[tuple[int, str, str]]) -> str:
     return f"Text:\n{text}\n\nMarkierungen:\n{listed}"
 
 
-def check_flags(turns, flags, ask: Ask, progress: Callable[[str], None] = lambda _: None):
-    """Set ``verdict`` and ``reason`` on every flag, one LLM call per turn."""
+def check_flags(
+    turns, flags, ask: Ask, progress: Callable[[str], None] = lambda _: None,
+    wait: Callable[..., bool] = wait_until_ready,
+):
+    """Set ``verdict`` and ``reason`` on every flag, one LLM call per turn.
+
+    With a ``LocalLLM``, waits for its server first, and again if it goes away
+    mid-run (the failed turn is then asked once more). If the wait is skipped,
+    the remaining flags stay "unsure", which keeps them.
+    """
     by_turn: dict[int, list] = {}
     for flag in flags:
         by_turn.setdefault(flag.turn, []).append(flag)
+    available = wait(ask, progress) if by_turn else True
     for done, (turn, turn_flags) in enumerate(sorted(by_turn.items()), start=1):
-        progress(f"Checking turn {turn + 1} ({done}/{len(by_turn)}, {len(turn_flags)} flags)")
-        spans = [(id_, flag.text, flag.category) for id_, flag in enumerate(turn_flags)]
-        try:
-            items = ask(SYSTEM_PROMPT, build_prompt(turns[turn].text, spans)).get("items", [])
-        except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
-            progress(f"  LLM failed on turn {turn + 1}, keeping its flags: {error}")
-            items = []
+        items = []
+        if available:
+            progress(f"Checking turn {turn + 1} ({done}/{len(by_turn)}, {len(turn_flags)} flags)")
+            spans = [(id_, flag.text, flag.category) for id_, flag in enumerate(turn_flags)]
+            prompt = build_prompt(turns[turn].text, spans)
+            for attempt in (1, 2):
+                try:
+                    items = ask(SYSTEM_PROMPT, prompt).get("items", [])
+                    break
+                except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
+                    if attempt == 1 and server_down(error) and hasattr(ask, "probe"):
+                        available = wait(ask, progress)
+                        if available:
+                            continue
+                    progress(f"  LLM failed on turn {turn + 1}, keeping its flags: {error}")
+                    break
         answers = {item.get("id"): item for item in items if isinstance(item, dict)}
         for id_, flag in enumerate(turn_flags):
             answer = answers.get(id_, {})

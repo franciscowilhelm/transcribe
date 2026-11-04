@@ -320,6 +320,10 @@ def main() -> int:
                   "interview.py again and give it the _transcript.txt files.")
             return 0
         if plan.flag_names:
+            if plan.llm and plan.audio:
+                print(f"\nIf you closed the {plan.llm} server to free GPU memory for "
+                      "transcription, start it again now. The LLM check waits for it "
+                      "(Enter retries, s skips).")
             run(deid_command(plan), args.dry_run)
         if plan.word:
             for transcript in plan.transcripts:
