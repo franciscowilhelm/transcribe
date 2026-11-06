@@ -3,8 +3,9 @@ import pytest
 
 from deid_flag import Flag
 from deid_llm import (
-    RESPONSE_SCHEMA, DEFAULT_URL, build_prompt, check_flags, check_local_url, keep,
-    make_ask, resolve_model, strata_request_body,
+    OPENVINO_MODEL_FILE, RESPONSE_SCHEMA, DEFAULT_URL, build_prompt, check_flags,
+    check_local_url, check_openvino_target, keep, make_ask, resolve_model,
+    strata_request_body,
 )
 from transcript_to_docx import parse_transcript
 
@@ -306,3 +307,68 @@ def test_check_flags_maps_batched_answers_back_to_their_flags():
     assert [(f.text, f.verdict) for f in checked] == [
         ("Wyss", "name"), ("Rektor", "not_name"), ("Herr Wyss", "name"), ("Bern", "name"),
     ]
+
+
+def export_dir(tmp_path):
+    """A directory that looks like an OpenVINO export."""
+    (tmp_path / OPENVINO_MODEL_FILE).write_text("<net/>", encoding="utf-8")
+    return tmp_path
+
+
+def test_check_openvino_target_accepts_a_device_this_machine_has(tmp_path):
+    model_dir, device = check_openvino_target(
+        export_dir(tmp_path), "gpu", devices=lambda: ["CPU", "GPU", "NPU"]
+    )
+    assert (model_dir, device) == (tmp_path, "GPU")
+    # A multi-GPU box lists GPU.0/GPU.1; plain GPU still means the first one.
+    assert check_openvino_target(
+        tmp_path, "GPU", devices=lambda: ["CPU", "GPU.0", "GPU.1"]
+    )[1] == "GPU"
+
+
+def test_check_openvino_target_rejects_setup_mistakes_instead_of_waiting(tmp_path):
+    here = lambda: ["CPU", "GPU"]  # noqa: E731
+    with pytest.raises(ValueError, match="takes one of"):
+        check_openvino_target(export_dir(tmp_path), "TPU", devices=here)
+    with pytest.raises(ValueError, match=OPENVINO_MODEL_FILE):
+        check_openvino_target(tmp_path / "empty", "GPU", devices=here)
+    with pytest.raises(ValueError, match="NPU is not available here"):
+        check_openvino_target(export_dir(tmp_path), "NPU", devices=here)
+
+
+def test_check_openvino_target_names_a_vision_language_export(tmp_path):
+    """Many OpenVINO repos ship a VLM export, which LLMPipeline cannot drive."""
+    (tmp_path / deid_llm.OPENVINO_VLM_FILE).write_text("<net/>", encoding="utf-8")
+    with pytest.raises(ValueError, match="vision-language export"):
+        check_openvino_target(tmp_path, "GPU", devices=lambda: ["CPU", "GPU"])
+
+
+def test_openvino_label_prefers_the_hugging_face_repo_over_the_commit_hash(tmp_path):
+    snapshot = tmp_path / "models--OpenVINO--Qwen3-4B-int4-ov" / "snapshots" / "b467368d"
+    assert deid_llm.openvino_label(snapshot) == "OpenVINO/Qwen3-4B-int4-ov"
+    assert deid_llm.openvino_label(tmp_path / "my-export") == "my-export"
+
+
+def test_make_ask_with_a_device_runs_in_process_and_never_waits(tmp_path, monkeypatch):
+    built = []
+    monkeypatch.setattr(deid_llm, "openvino_devices", lambda: ["CPU", "GPU"])
+    monkeypatch.setattr(
+        deid_llm, "ollama_ask",
+        lambda *a, **kw: built.append("ollama") or (lambda s, p: {}),
+    )
+    llm = make_ask(str(export_dir(tmp_path)), DEFAULT_URL, False, device="GPU")
+    assert built == []  # no server backend was consulted
+    # An in-process pipeline cannot be down, so the check never waits for it.
+    assert llm.probe() is None
+    assert deid_llm.wait_until_ready(llm) is True
+    assert "GPU" in llm.label and llm.max_output == deid_llm.OPENVINO_MAX_TOKENS
+
+
+def test_make_ask_says_when_models_json_is_missing(tmp_path, monkeypatch):
+    """A Strata model on a machine without pi falls through to Ollama; the label
+    has to say why, or the run reports it as an unavailable Ollama model."""
+    monkeypatch.setattr(deid_llm, "PI_MODELS_PATH", tmp_path / "nope.json")
+    monkeypatch.setattr(deid_llm, "ollama_ask", lambda *a, **kw: (lambda s, p: {}))
+    assert "does not exist" in make_ask("swift-iq2_xs", DEFAULT_URL, False).label
+    monkeypatch.setattr(deid_llm, "PI_MODELS_PATH", models_file(tmp_path))
+    assert "does not exist" not in make_ask("gemma4:12b", DEFAULT_URL, False).label

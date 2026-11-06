@@ -36,6 +36,11 @@ interviews can go through together, so a name found in one is flagged in all. Th
 wizard pauses before flagging, because flags must match the final `.txt`: correct
 the transcript first, then run the wizard again on the `_transcript.txt` files.
 
+For the LLM check it offers what it can find on the machine: the Strata model when
+pi links it, and any text-only OpenVINO export already in the Hugging Face cache,
+to run on the iGPU with no server (see *No server* below). With nothing found it
+asks for a model name, as before.
+
 The same steps by hand: Cohere with speaker labels, then a Word document for
 checking against the audio:
 
@@ -59,7 +64,7 @@ and the other options.
 | `translate.py` | NLLB translation of text and SRT files | CUDA, MPS, CPU |
 | `format_transcript.py` | spaCy sentence segmentation of transcripts | — |
 | `transcript_to_docx.py` | Speaker-labelled `.txt` transcript to a formatted Word document | — |
-| `deid_flag.py` | Flag person, place and organization names for de-identification | CPU |
+| `deid_flag.py` | Flag person, place and organization names for de-identification | CPU; LLM check also **XPU**/NPU via OpenVINO |
 | `extract_speaker.py` | One speaker's turns from transcript Word documents, as a TSV table | — |
 | `extract_pptx.py` | Pull text out of PowerPoint decks | — |
 | `fidelity_check.py` | Backend/precision comparison harness | CPU, **XPU** |
@@ -83,7 +88,8 @@ and the other options.
 - **Ollama** (only for the LLM check in `deid_flag.py --llm`): a recent version
   from <https://ollama.com>. Gemma 4 needs a 2026 release; 0.13 from 2025 cannot
   load it. Not needed when `--llm` names a model that pi links in
-  `~/.pi/agent/models.json` (see *Setup for the LLM check*).
+  `~/.pi/agent/models.json` (see *Setup for the LLM check*), nor with
+  `--llm-device`, which needs no server at all (see *No server*).
 
 Dependency resolution is restricted to macOS and Windows (`[tool.uv] environments`
 in `pyproject.toml`). Linux is not currently solvable with this lock file.
@@ -510,10 +516,10 @@ anonymize. Occupations and dates are left alone. It runs two GLiNER models
 plus spaCy's German NER, then searches for every name it found in all the
 transcripts given, so a name caught once is flagged everywhere. With `--llm`, a
 local LLM then drops flags that are clearly not names (job titles, generic
-nouns). The model name picks the server: a model listed in pi's
+nouns). The model name picks the backend: a model listed in pi's
 `~/.pi/agent/models.json` is asked over its OpenAI-compatible endpoint, any other
-name goes to a local Ollama server. Both paths talk to a server on this machine
-only:
+name goes to a local Ollama server, and with `--llm-device` the model runs inside
+this process with no server at all. Every path stays on this machine:
 
 ```bash
 uv run deid_flag.py interview1.txt interview2.txt --seeds known_names.txt --llm swift-iq2_xs
@@ -562,6 +568,57 @@ for no reasoning, which is what keeps the check fast, and `--llm-think` leaves
 reasoning on. On Ollama, `--llm-think` is the only switch: it made a run about
 four times slower here without better results.
 
+**No server: the model in this process.** `--llm-device CPU`, `GPU` or `NPU` runs
+the model through openvino-genai inside `deid_flag.py`, and `--llm` then names a
+directory holding an OpenVINO export instead of a model name. `GPU` is the Intel
+iGPU. This is the backend for a machine with neither Strata nor Ollama, and it
+removes the whole class of problem the next section is about: an in-process
+pipeline cannot be closed to free VRAM, so nothing waits and nothing is skipped.
+A missing export or a device this machine does not have is reported at startup
+rather than waited for. Pre-converted models need no export step:
+
+```bash
+uv run python -c "from huggingface_hub import snapshot_download; print(snapshot_download('OpenVINO/Qwen3-4B-int4-ov'))"
+```
+
+```bash
+uv run deid_flag.py interview.txt --llm <the printed path> --llm-device GPU
+```
+
+It must be a **text-only** export, holding `openvino_model.xml`. Many repos under
+[huggingface.co/OpenVINO](https://huggingface.co/OpenVINO) are vision-language
+exports (`openvino_language_model.xml` plus vision encoders) that this check
+cannot drive; `OpenVINO/Qwen3.5-4B-int4-ov` is one, and the script says so by
+name instead of failing obscurely. Compiled models are cached under
+`~/.cache/openvino-models`, which turns the first iGPU compile (22 s here) into a
+once-per-machine cost. `--llm-think` does not apply: the answer is constrained to
+the JSON schema while it is generated, so a reasoning model has nowhere to put
+its thoughts.
+
+On the synthetic interview, `--llm-device GPU` with `OpenVINO/Qwen3-4B-int4-ov`
+on an Intel Core Ultra 7 255U iGPU, against the same answer key:
+
+| | no `--llm` | `--llm-device GPU`, Qwen3-4B | `--llm swift-iq2_xs` (Strata) |
+|---|---|---|---|
+| flags | 240 | 148 | 115 |
+| of those, real names | 115 (48%) | 113 (76%) | 113 (98%) |
+| PERSON mentions | 52/52 | 51/52 | 52/52 |
+| LOCATION mentions | 43/43 | 43/43 | 43/43 |
+| ORGANIZATION mentions | 38/38 | 37/38 | 36/38 |
+| occupations wrongly flagged | 28/47 | 13/47 | none |
+| LLM time, 26 calls | — | ~9 min (iGPU) | ~2 min (faster CPU) |
+
+The 4B keeps the same 113 real names as the Strata reference, so recall is a
+match, but it clears far fewer false flags: 35 remain against 2. It also loses
+two real names the detectors had found, both through category confusion rather
+than nameness — "Microsoft Teams" ("name of a software, not a person") and the
+nickname "Pesche", which the detectors had mis-categorised as an organization and
+the model then judged as one. A larger model is the lever here: `OpenVINO/Qwen3-8B-int4-ov`
+is the next step up at 4.88 GB. Note also what has **not** been measured: how this
+iGPU compares with this same machine's CPU (`--llm-device CPU`). The ~9 min above
+is against a faster CPU running llama.cpp with resident weights, not against this
+chip, so it does not show what the iGPU is worth.
+
 **When the LLM server is not running.** On a GPU machine the Strata server is
 usually closed during transcription to leave the VRAM to Cohere. `deid_flag.py`
 checks the server at the start and, if it is down, says so and runs detection
@@ -590,7 +647,8 @@ against the answer key (`--key`, above) before relying on it.
 
 **Downloads** (once, on the first run): about 1.1 GB each for the two GLiNER
 models from Hugging Face. `swift-iq2_xs` needs no download, the Strata server has
-the weights. `gemma4:12b` through Ollama needs 7.7 GB. No Hugging Face token is
+the weights. `gemma4:12b` through Ollama needs 7.7 GB, and
+`OpenVINO/Qwen3-4B-int4-ov` for `--llm-device` 2.29 GB. No Hugging Face token is
 needed.
 
 **Memory and time** (M4 Pro, 24 GB, 20-minute interview, `--llm gemma4:12b`):
@@ -610,6 +668,14 @@ The Strata path keeps the weights resident in the server (about 3.5 GB there) an
 leaves the script at detection memory: 26 turns of the synthetic interview took
 about 2 min of LLM checking on a CPU-only Windows machine. One LLM call per turn
 means the same scaling with interview length.
+
+`--llm-device` holds the weights in this process instead, so they arrive after the
+detectors are freed, not alongside them. On the Core Ultra 7 255U iGPU with
+`OpenVINO/Qwen3-4B-int4-ov` (2.3 GB of int4 weights, shared system memory), the
+synthetic interview's 26 calls took about 9 min, i.e. ~21 s per call, after a 22 s
+first compile. Token generation there is capped by memory bandwidth that the iGPU
+shares with the CPU, so `--llm-turns` (below) is the lever that helps most: it cuts
+how often the ~600-token system prompt is read.
 
 ## Translation
 

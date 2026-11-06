@@ -45,6 +45,7 @@ class Plan:
     device: str = "auto"
     flag_names: bool = True
     llm: str | None = None
+    llm_device: str | None = None   # an OpenVINO device: in-process, no server
     llm_turns: int = 1
     llm_context: int = 8192
     seeds: Path | None = None
@@ -82,6 +83,8 @@ def deid_command(plan: Plan) -> list[str]:
     command = script("deid_flag.py") + [str(path) for path in plan.transcripts]
     if plan.llm:
         command += ["--llm", plan.llm]
+        if plan.llm_device:
+            command += ["--llm-device", plan.llm_device]
         if plan.llm_turns != 1:
             command += ["--llm-turns", str(plan.llm_turns)]
         if plan.llm_context != 8192:
@@ -141,14 +144,113 @@ def child_env() -> dict[str, str]:
     return env
 
 
-def default_llm() -> str | None:
-    """The Strata model when pi links it in models.json, else None."""
-    from deid_llm import resolve_model
+def openvino_device() -> str | None:
+    """The best OpenVINO device here: the iGPU if there is one, else the CPU.
 
+    The NPU is left out on purpose; its pipeline is static-shape and not the
+    path deid_llm measures.
+    """
     try:
-        return STRATA_MODEL if resolve_model(STRATA_MODEL) else None
-    except (OSError, ValueError):
+        from deid_llm import openvino_devices
+
+        available = openvino_devices()
+    except (ImportError, ValueError):
         return None
+    return next(
+        (d for d in ("GPU", "CPU")
+         if any(a == d or a.startswith(f"{d}.") for a in available)),
+        None,
+    )
+
+
+def openvino_exports() -> list[Path]:
+    """Text-only OpenVINO exports already in the Hugging Face cache.
+
+    A vision-language export is passed over, because it is looked up by the
+    same file deid_llm needs to run one in process.
+    """
+    try:
+        from huggingface_hub.constants import HF_HUB_CACHE
+
+        from deid_llm import OPENVINO_MODEL_FILE
+    except ImportError:
+        return []
+    root = Path(HF_HUB_CACHE)
+    if not root.is_dir():
+        return []
+    return sorted(
+        x.parent for x in root.glob(f"models--*/snapshots/*/{OPENVINO_MODEL_FILE}")
+    )
+
+
+def local_llms(device: str | None = None) -> list[tuple[str, str, str | None]]:
+    """The local LLMs this machine can offer, best first: (label, model, device).
+
+    ``device`` is None for a server backend, and an OpenVINO device for the
+    in-process one. An Ollama server cannot be discovered from here, so it
+    stays the typed fallback in ``ask_llm``.
+    """
+    found: list[tuple[str, str, str | None]] = []
+    try:
+        from deid_llm import resolve_model
+
+        if resolve_model(STRATA_MODEL):
+            found.append((f"{STRATA_MODEL} on the Strata server", STRATA_MODEL, None))
+    except (OSError, ValueError):
+        pass
+    if device:
+        from deid_llm import openvino_label
+
+        found += [
+            (f"{openvino_label(export)} on this machine's {device}, no server",
+             str(export), device)
+            for export in openvino_exports()
+        ]
+    return found
+
+
+def ask_llm(q, candidates, device: str | None) -> tuple[str | None, str | None]:
+    """Which local LLM runs the check: (model, device); a None device is a server.
+
+    With something found on this machine there is a real choice to make, so it
+    is a list. With nothing found it stays the typed question it was, since an
+    Ollama server is not discoverable from here.
+    """
+    from deid_llm import OPENVINO_MODEL_FILE
+
+    choices = [q.Choice(label, value=(model, dev)) for label, model, dev in candidates]
+    if device:
+        choices.append(q.Choice(
+            f"A local OpenVINO export on {device} (type the directory)", value="export"
+        ))
+    if not choices:
+        typed = q.text(
+            "LLM model (pi models.json or Ollama):", default=OLLAMA_MODEL
+        ).unsafe_ask().strip()
+        return typed or None, None
+    choices.append(q.Choice("Another model name (Ollama)", value=None))
+    picked = q.select("LLM for the check:", choices=choices).unsafe_ask()
+    if picked == "export":
+        typed = q.path(
+            "OpenVINO export directory:",
+            validate=lambda t: (not t.strip() and "A directory")
+            or (clean_path(t) / OPENVINO_MODEL_FILE).is_file()
+            or f"No {OPENVINO_MODEL_FILE} there",
+        ).unsafe_ask()
+        return str(clean_path(typed).resolve()), device
+    if picked is None:
+        typed = q.text("Ollama model:", default=OLLAMA_MODEL).unsafe_ask().strip()
+        return typed or None, None
+    return picked
+
+
+def llm_name(plan: Plan) -> str:
+    """How the chosen LLM is shown: an export path is long and says little."""
+    if plan.llm and plan.llm_device:
+        from deid_llm import openvino_label
+
+        return f"{openvino_label(Path(plan.llm))} on {plan.llm_device}"
+    return plan.llm or ""
 
 
 def positive_int(text: str) -> bool | str:
@@ -197,12 +299,17 @@ def ask_plan(q, files: list[Path]) -> Plan:
         plan.audio.append(path)
         plan.transcripts.append(existing)
 
-    llm = default_llm()
+    device = openvino_device()
+    candidates = local_llms(device)
+    offer = candidates[0][0] if candidates else (
+        f"needs a local model; {device} is here for an OpenVINO export"
+        if device else "needs a local model"
+    )
     choices = [
         q.Choice("Flag names for de-identification", value="flag", checked=True),
         q.Choice(
-            f"LLM check of the flags ({llm or 'needs a local model'})",
-            value="llm", checked=llm is not None,
+            f"LLM check of the flags ({offer})",
+            value="llm", checked=bool(candidates),
         ),
         q.Choice("Word document", value="word", checked=True),
         q.Choice("Leave timestamps out of the Word document", value="no_ts"),
@@ -240,9 +347,7 @@ def ask_plan(q, files: list[Path]) -> Plan:
 
     if plan.flag_names:
         if "llm" in steps:
-            plan.llm = q.text(
-                "LLM model (pi models.json or Ollama):", default=llm or OLLAMA_MODEL
-            ).unsafe_ask().strip() or None
+            plan.llm, plan.llm_device = ask_llm(q, candidates, device)
         if plan.llm:
             plan.llm_turns = int(q.text(
                 "Turns per LLM call (1 = one call per turn; more = fewer, longer prompts):",
@@ -250,7 +355,7 @@ def ask_plan(q, files: list[Path]) -> Plan:
             ).unsafe_ask())
             if plan.llm_turns > 1:
                 plan.llm_context = int(q.text(
-                    "Context window of the LLM server, in tokens:", default="32768",
+                    "Context window to pack batches into, in tokens:", default="32768",
                     validate=positive_int,
                 ).unsafe_ask())
         seeds = q.path(
@@ -302,7 +407,8 @@ def summary(plan: Plan) -> str:
                      + ", ".join(p.name for p in plan.audio))
     if plan.flag_names:
         lines.append(f"Flag names in {len(plan.transcripts)} transcript(s)"
-                     + (f", LLM check with {plan.llm}" if plan.llm else ", no LLM check")
+                     + (f", LLM check with {llm_name(plan)}" if plan.llm
+                        else ", no LLM check")
                      + (f" ({plan.llm_turns} turns per call)" if plan.llm and plan.llm_turns > 1
                         else "")
                      + (f", seeds {plan.seeds.name}" if plan.seeds else ""))
@@ -342,7 +448,7 @@ def main() -> int:
                   "interview.py again and give it the _transcript.txt files.")
             return 0
         if plan.flag_names:
-            if plan.llm and plan.audio:
+            if plan.llm and plan.audio and not plan.llm_device:
                 print(f"\nIf you closed the {plan.llm} server to free GPU memory for "
                       "transcription, start it again now. The LLM check waits for it "
                       "(Enter retries, s skips).")

@@ -7,13 +7,20 @@ each turn with its flagged spans and answers, per span, ``name``,
 always kept. Runs against a server on this machine only, so transcripts never
 leave it.
 
-Two servers are supported and picked by the model name in ``--llm``:
+Three backends are supported, picked by ``--llm-device`` and the model name
+in ``--llm``:
 
 - A model listed in pi's ``models.json`` (default ``swift-iq2_xs`` on the
   Strata local llama.cpp server) is asked over the OpenAI-compatible
   ``/chat/completions`` endpoint, using the endpoint, key and output cap
   already configured for pi.
 - Any other name goes to a local Ollama server, as before.
+- With ``--llm-device``, no server is involved: ``--llm`` names a directory
+  holding an OpenVINO export, and the model runs inside this process on this
+  machine's CPU, Intel iGPU (``GPU``) or NPU through openvino-genai. That is
+  the backend for a machine with neither Strata nor Ollama, and it cannot be
+  "not running", which is what the other two spend most of this module coping
+  with.
 """
 
 from __future__ import annotations
@@ -38,6 +45,22 @@ CHARS_PER_TOKEN = 3
 ANSWER_TOKENS_PER_FLAG = 40
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 VERDICTS = ("name", "not_name", "unsure")
+
+# In-process OpenVINO backend. "GPU" is the Intel iGPU; every OpenVINO export
+# holds OPENVINO_MODEL_FILE, which is how a model directory is recognised.
+OPENVINO_DEVICES = ("CPU", "GPU", "NPU")
+OPENVINO_MODEL_FILE = "openvino_model.xml"
+# Many OpenVINO repos are vision-language exports instead, which split the model
+# into a language part plus vision encoders and need VLMPipeline, not the
+# text-only LLMPipeline used here. Named so the error can say so.
+OPENVINO_VLM_FILE = "openvino_language_model.xml"
+# Output cap per call, and the budget plan_batches packs answers into: 2048
+# tokens is about 50 verdicts, well above what one turn's flags need.
+OPENVINO_MAX_TOKENS = 2048
+# Compiled-model cache. The first iGPU compile of an LLM costs minutes, and
+# without a cache that is paid on every run; TRANSCRIBE_GPU_CACHE_DIR is the
+# same override xpu_runtime uses for the torch-side kernel cache.
+OPENVINO_CACHE_DIR = Path.home() / ".cache" / "openvino-models"
 
 # pi's model registry; the Strata server it points at is the default LLM check
 PI_MODELS_PATH = Path.home() / ".pi" / "agent" / "models.json"
@@ -268,12 +291,166 @@ def ollama_probe(url: str, model: str) -> Callable[[], str | None]:
     return probe
 
 
-def make_ask(model: str, url: str, think: bool, context: int = DEFAULT_CONTEXT) -> LocalLLM:
-    """Pick the server for ``model``: models.json endpoint if listed, else Ollama.
+def openvino_cache_dir() -> Path:
+    """Where compiled models are cached, created if needed."""
+    base = os.environ.get("TRANSCRIBE_GPU_CACHE_DIR")
+    cache = (Path(base) / "openvino") if base else OPENVINO_CACHE_DIR
+    cache.mkdir(parents=True, exist_ok=True)
+    return cache
+
+
+def openvino_devices() -> list[str]:
+    """The OpenVINO devices on this machine, e.g. ``['CPU', 'GPU', 'NPU']``.
+
+    Imported lazily: openvino only comes with ``uv sync`` on Windows, and the
+    two server backends have to keep working without it.
+    """
+    try:
+        import openvino
+    except ImportError as error:
+        raise ValueError(
+            "openvino is not installed; `uv sync` installs it on Windows"
+        ) from error
+    return list(openvino.Core().available_devices)
+
+
+def check_openvino_target(
+    model_dir: Path, device: str, devices: Callable[[], list[str]] = openvino_devices
+) -> tuple[Path, str]:
+    """Validate an in-process target, returning the model directory and device.
+
+    Both failures are setup mistakes rather than something that can appear
+    later the way a stopped server can, so they are raised at startup instead
+    of waited for: an unexported directory stays unexported, and a device this
+    machine does not have will not turn up mid-run.
+    """
+    device = device.upper()
+    if device not in OPENVINO_DEVICES:
+        raise ValueError(
+            f"--llm-device takes one of {', '.join(OPENVINO_DEVICES)}, not {device!r}"
+        )
+    if not (model_dir / OPENVINO_MODEL_FILE).is_file():
+        if (model_dir / OPENVINO_VLM_FILE).is_file():
+            raise ValueError(
+                f"{model_dir} is a vision-language export ({OPENVINO_VLM_FILE}); this "
+                f"check needs a text-only one holding {OPENVINO_MODEL_FILE}, such as "
+                f"OpenVINO/Qwen3-4B-int4-ov"
+            )
+        raise ValueError(
+            f"no {OPENVINO_MODEL_FILE} in {model_dir}: with --llm-device, --llm names a "
+            f"directory holding an OpenVINO export (optimum-cli export openvino ...) or "
+            f"a pre-converted model from huggingface.co/OpenVINO"
+        )
+    available = devices()
+    # A multi-GPU box lists "GPU.0", "GPU.1"; plain "GPU" then means the first.
+    if not any(d == device or d.startswith(f"{device}.") for d in available):
+        raise ValueError(
+            f"{device} is not available here; this machine has {', '.join(available)}"
+        )
+    return model_dir, device
+
+
+def openvino_config(max_tokens: int = OPENVINO_MAX_TOKENS, schema: dict | None = None):
+    """A greedy, JSON-schema constrained ``GenerationConfig``.
+
+    Kept apart from the pipeline so the request shape can be checked without a
+    model, the way ``strata_request_body`` is for the Strata path.
+    """
+    import openvino_genai
+
+    config = openvino_genai.GenerationConfig()
+    config.max_new_tokens = max_tokens
+    # Deterministic: the same flag in the same context gets the same verdict.
+    config.do_sample = False
+    config.structured_output_config = openvino_genai.StructuredOutputConfig(
+        json_schema=json.dumps(schema or RESPONSE_SCHEMA)
+    )
+    return config
+
+
+def openvino_label(model_dir: Path) -> str:
+    """A readable model name for progress lines.
+
+    A Hugging Face snapshot directory is named after a commit hash, with the
+    repo further up as ``models--Org--Name``; that is the part worth printing.
+    """
+    for part in (model_dir, *model_dir.parents):
+        if part.name.startswith("models--"):
+            return part.name.removeprefix("models--").replace("--", "/")
+    return model_dir.name
+
+
+def openvino_llm(
+    model_dir: Path, device: str = "GPU", max_tokens: int = OPENVINO_MAX_TOKENS,
+    context: int = DEFAULT_CONTEXT,
+) -> LocalLLM:
+    """A ``LocalLLM`` that runs the model in this process, with no server.
+
+    ``device="GPU"`` puts it on the Intel iGPU. The weights load on the first
+    call rather than here, so detection keeps the memory to itself and
+    ``deid_flag.py`` can free the detectors before the model arrives.
+
+    ``probe`` always answers "available": an in-process pipeline cannot be
+    closed to free VRAM, which is the one thing the other two backends wait for.
+
+    ``--llm-think`` does not reach this path. The answer is constrained to
+    RESPONSE_SCHEMA as it is generated, so a reasoning model has nowhere to put
+    its thoughts even when its own template asks for them.
+    """
+    model_dir, device = check_openvino_target(Path(model_dir), device)
+    pipeline = config = None
+
+    def ask(system: str, prompt: str) -> dict:
+        nonlocal pipeline, config
+        # At the top of the call, not inside the branch below: the import binds
+        # a local name, so a branch-local import leaves it unbound on call two.
+        import openvino_genai
+
+        if pipeline is None:
+            properties = {"CACHE_DIR": str(openvino_cache_dir())}
+            if device == "NPU":
+                # The NPU pipeline is static-shape: it wants the prompt and
+                # answer sizes at compile time. Experimental; GPU is the path
+                # that is measured.
+                properties |= {"MAX_PROMPT_LEN": context, "MIN_RESPONSE_LEN": max_tokens}
+            pipeline = openvino_genai.LLMPipeline(str(model_dir), device, **properties)
+            # Built once with the pipeline: the config carries the JSON grammar,
+            # and every call asks for the same schema.
+            config = openvino_config(max_tokens)
+        # A plain list of dicts is not converted for us; ChatHistory is what
+        # makes the pipeline apply the model's own chat template, system role
+        # included.
+        history = openvino_genai.ChatHistory(
+            [{"role": "system", "content": system}, {"role": "user", "content": prompt}]
+        )
+        answer = pipeline.generate(history, config)
+        texts = getattr(answer, "texts", None)
+        content = (texts[0] if texts else str(answer)).strip()
+        if not content:
+            raise ValueError("the model returned an empty answer")
+        return json.loads(content)
+
+    return LocalLLM(
+        ask, lambda: None, f"{openvino_label(model_dir)} on {device} in this process",
+        max_output=max_tokens,
+    )
+
+
+def make_ask(
+    model: str, url: str, think: bool, context: int = DEFAULT_CONTEXT,
+    device: str | None = None,
+) -> LocalLLM:
+    """Pick the backend: in-process OpenVINO if ``device`` is set, else a server.
+
+    Without ``device``, ``model`` is a name that picks the server: a models.json
+    endpoint when it is listed there, else Ollama. With ``device``, ``model`` is
+    the directory of an OpenVINO export and nothing has to be running.
 
     ``context`` is the window Ollama is asked to allocate; Strata's is set on
-    the server itself.
+    the server itself, and on the NPU it fixes the compiled prompt length.
     """
+    if device:
+        return openvino_llm(Path(model), device, context=context)
     target = resolve_model(model)
     if target is not None:
         headers = {"Authorization": f"Bearer {target['api_key']}"}
@@ -283,9 +460,13 @@ def make_ask(model: str, url: str, think: bool, context: int = DEFAULT_CONTEXT) 
             f"{model} at {target['base_url']}",
             max_output=target["max_tokens"],
         )
+    # Say why a models.json model fell through to Ollama. Without this the run
+    # reports it as an unavailable Ollama model and waits for a server that
+    # could never have had it.
+    missing = "" if PI_MODELS_PATH.exists() else f" ({PI_MODELS_PATH} does not exist)"
     return LocalLLM(
         ollama_ask(model, url, think, num_ctx=context),
-        ollama_probe(url, model), f"Ollama {model} at {url}",
+        ollama_probe(url, model), f"Ollama {model} at {url}{missing}",
     )
 
 

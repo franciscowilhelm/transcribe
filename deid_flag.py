@@ -39,7 +39,8 @@ from pathlib import Path
 
 from console import force_utf8
 from deid_llm import (
-    DEFAULT_CONTEXT, DEFAULT_URL, check_flags, keep, make_ask, wait_until_ready,
+    DEFAULT_CONTEXT, DEFAULT_URL, OPENVINO_DEVICES, check_flags, keep, make_ask,
+    wait_until_ready,
 )
 from transcript_to_docx import Turn, parse_transcript
 
@@ -369,7 +370,14 @@ def main() -> int:
     parser.add_argument(
         "--llm", metavar="MODEL",
         help="Local LLM that drops flags that are clearly not names: a pi models.json "
-             "model (e.g. swift-iq2_xs on Strata), or an Ollama model (e.g. gemma4:12b)",
+             "model (e.g. swift-iq2_xs on Strata), an Ollama model (e.g. gemma4:12b), "
+             "or, with --llm-device, a directory holding an OpenVINO export",
+    )
+    parser.add_argument(
+        "--llm-device", metavar="DEVICE", type=str.upper, choices=OPENVINO_DEVICES,
+        help=f"Run --llm in this process on one of this machine's OpenVINO devices "
+             f"({', '.join(OPENVINO_DEVICES)}; GPU is the Intel iGPU) instead of asking "
+             f"a server. --llm then names a directory holding an OpenVINO export",
     )
     parser.add_argument(
         "--llm-url", default=DEFAULT_URL,
@@ -404,6 +412,8 @@ def main() -> int:
     args = parser.parse_args()
     if args.llm_turns < 1 or args.llm_context < 1024:
         parser.error("--llm-turns must be at least 1 and --llm-context at least 1024")
+    if args.llm_device and not args.llm:
+        parser.error("--llm-device needs --llm with the directory of an OpenVINO export")
     if args.key and len(args.inputs) != 1:
         parser.error("--key needs exactly one input transcript")
     detectors = {d.strip() for d in args.detectors.split(",") if d.strip()}
@@ -413,7 +423,8 @@ def main() -> int:
     try:
         transcripts = [parse_transcript(p.read_text(encoding="utf-8")) for p in args.inputs]
         seeds = read_seeds(args.seeds) if args.seeds else {}
-        ask = (make_ask(args.llm, args.llm_url, args.llm_think, args.llm_context)
+        ask = (make_ask(args.llm, args.llm_url, args.llm_think, args.llm_context,
+                        args.llm_device)
                if args.llm else None)
     except (OSError, ValueError) as error:
         parser.error(str(error))

@@ -77,6 +77,20 @@ Any other model name goes to a local Ollama server: `--llm gemma4:12b` needs
 `ollama pull gemma4:12b` (~7.7 GB; ~3 min per 20-min interview on the M4 Pro, where
 Ollama uses Metal). Ollama picks its GPU itself; the torch extras do not affect it. Omit `--llm` for 100 % recall with ~60 % of flags being real names.
 
+On a machine with neither server, `--llm-device` runs the model in this process
+instead, on the Intel iGPU:
+
+```bash
+uv run deid_flag.py input/interview_A_transcript.txt input/interview_B_transcript.txt     --llm ~/.cache/huggingface/hub/models--OpenVINO--Qwen3-4B-int4-ov/snapshots/<hash>     --llm-device GPU --seeds known_names.txt
+```
+
+`--llm` is then the directory of a text-only OpenVINO export (pull one with
+`snapshot_download("OpenVINO/Qwen3-4B-int4-ov")`, 2.29 GB). Nothing has to be
+started or restarted, so the "start Strata again" step above does not apply. It is
+slower and leaves more false flags than the Strata model: on the fixture, 26 calls
+in ~9 min, 148 flags of which 113 are real names, against 115/113 for Strata. The
+wizard offers an export it finds in the cache on its own.
+
 The LLM drops generic nouns, titles, dates and the odd filler word; transcripts
 never leave the machine. Dates, occupations and times are deliberately not
 flagged. The flags are the reviewer's to-dos. Runs are not bit-identical — one
