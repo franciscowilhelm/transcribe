@@ -80,10 +80,11 @@ and the other options.
   - Apple Silicon Mac (M1 or newer) for Metal/MPS, **or**
   - NVIDIA GPU (RTX 20xx or newer) with a driver of version 580 or later, **or**
   - Intel Arc / Xe iGPU with a current Intel graphics driver for XPU
-- **Ollama** (only for the LLM check in `deid_flag.py --llm`): a recent version
-  from <https://ollama.com>. Gemma 4 needs a 2026 release; 0.13 from 2025 cannot
-  load it. Not needed when `--llm` names a model that pi links in
-  `~/.pi/agent/models.json` (see *Setup for the LLM check*).
+- **A local LLM server** (only for the LLM check in `deid_flag.py --llm`): an
+  OpenAI-compatible server that pi links in `~/.pi/agent/models.json`, such as
+  Unsloth Studio or the Strata llama.cpp server, **or** a recent Ollama from
+  <https://ollama.com> (Gemma 4 needs a 2026 release; 0.13 from 2025 cannot load
+  it). See *Setup for the LLM check*.
 
 Dependency resolution is restricted to macOS and Windows (`[tool.uv] environments`
 in `pyproject.toml`). Linux is not currently solvable with this lock file.
@@ -539,17 +540,24 @@ Strata server: every person and place mention flagged, 36 of 38 organization
 mentions (the LLM drops the generic "Berufsbildungsamt" and "Schulrat"), no
 occupation flagged, and 113 of the 115 flags are real names. `--llm gemma4:12b`
 through Ollama gets the same 113 real names and the same organization recall, out
-of 117 flags. Repeating a run is not bit-identical: `temperature 0` does not make
+of 117 flags. `--llm unsloth/gemma-4-12B-it-qat-GGUF` in Unsloth Studio keeps 117
+flags, 114 of them real names, and misses only "Schulrat" (37 of 38 organization
+mentions). Repeating a run is not bit-identical: `temperature 0` does not make
 llama.cpp deterministic under speculative decoding, and one run flagged two dates
 ("Juni 2023", "Februar 2024") that the next run dropped. Without `--llm`, recall
 is 100% everywhere but only about 60% of the flags are names.
 
-**Setup for the LLM check.** `swift-iq2_xs`, the model used above, is the Strata
-local server that pi links in `~/.pi/agent/models.json`, so nothing is installed
-for this script: it reads the endpoint, API key and output cap from that file and
-asks the server that is already running. A machine without that server, or any
-Ollama model, uses the Ollama path; install Ollama (see Prerequisites) and pull
-the model once:
+**Setup for the LLM check.** A model that pi links in `~/.pi/agent/models.json`
+needs nothing installed for this script: it reads the endpoint, API key and output
+cap from that file and asks the server that is already running. `swift-iq2_xs` is
+the Strata server on the Windows GPU machine; on the Mac it is
+`unsloth/gemma-4-12B-it-qat-GGUF` in Unsloth Studio (start Studio with the model
+loaded first; it serves `http://127.0.0.1:8888/v1`). The `apiKey` is read as pi
+reads it: `!command` runs the command and uses its output, the name of a set
+environment variable uses that variable, anything else is the key itself.
+`interview.py` offers the first of these two models that `models.json` lists.
+A machine without such a server uses the Ollama path; install Ollama (see
+Prerequisites) and pull the model once:
 
 ```bash
 ollama pull gemma4:12b
@@ -557,7 +565,8 @@ ollama pull gemma4:12b
 
 Any other Ollama model name works with `--llm`. The script refuses a URL that is
 not on this machine, and the gliner2 package's cloud API client is never used, so
-transcripts stay local. The Strata model is a reasoning model; the requests ask
+transcripts stay local. Unsloth Studio accepts the same requests as Strata. The
+Strata model is a reasoning model; the requests ask
 for no reasoning, which is what keeps the check fast, and `--llm-think` leaves
 reasoning on. On Ollama, `--llm-think` is the only switch: it made a run about
 four times slower here without better results.
@@ -608,7 +617,9 @@ turn), so a 90-minute interview takes about 15 minutes.
 
 The Strata path keeps the weights resident in the server (about 3.5 GB there) and
 leaves the script at detection memory: 26 turns of the synthetic interview took
-about 2 min of LLM checking on a CPU-only Windows machine. One LLM call per turn
+about 2 min of LLM checking on a CPU-only Windows machine. With Unsloth Studio on
+the M4 Pro, the whole synthetic run (detection plus 26 LLM calls) took 4.5 min;
+Studio holds the 12B model in memory alongside the script, which strains 24 GB. One LLM call per turn
 means the same scaling with interview length.
 
 ## Translation

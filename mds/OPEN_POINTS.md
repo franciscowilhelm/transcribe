@@ -355,3 +355,42 @@ lower it. Decide only after measuring: run the same interview raw and
 preprocessed through `transcribe.py` (and `--speakers`, since diarization may
 react differently) and compare against a checked reference transcript.
 Depends on the checked ground-truth transcripts (see D4/D5).
+
+---
+
+## F. LLM backend — move from Ollama to the Unsloth Gemma (done 2026-11-16)
+
+Noted 2026-11-13. On the Mac, the Ollama models (`gemma4:12b`, `qwen3.5:4b`)
+were removed to free disk space. Gemma 4 12B now exists only as the Hugging Face
+`unsloth/gemma-4-12B-it-qat-GGUF` (QAT, smart Q4_0), served by Unsloth Studio
+at `http://127.0.0.1:8888/v1` and listed in `~/.pi/agent/models.json`.
+
+Resolved:
+
+- `interview.py` offers the first of `swift-iq2_xs` (Strata) and
+  `unsloth/gemma-4-12B-it-qat-GGUF` that `models.json` lists; `gemma4:12b`
+  remains the suggestion when neither is listed (Ollama path).
+- `deid_llm.py` resolves the `apiKey` as pi does (`!command`, environment
+  variable name, or literal). The Unsloth entry uses `!command`; the script had
+  sent the command text as the key and got HTTP 401.
+- Unsloth Studio accepts `reasoning_effort: "none"` and the `json_schema`
+  response format.
+- Synthetic interview with `--key`: 117 flags, 114 real names (not in key:
+  "Jürg", "PH", "See"); persons and places 100%, organizations 37/38 (missed
+  "Schulrat"); no dates or occupations flagged. Ollama `gemma4:12b` had 113 real
+  names of 117 and 36/38 organizations. 4.5 min in total on the M4 Pro.
+- README setup, results and timing updated.
+
+Also removed from the Mac's Hugging Face cache on the same day:
+`Flix-AI/flix-swissgerman-full`, `Flurin17/whisper-large-v3-turbo-swiss-german`
+and `openai/whisper-large-v3`. Only `Flurin17/cohere-transcribe-swiss-german`
+is kept for transcription. Anything that loads the others (e.g.
+`benchmark_swissdial.py`) will re-download them on first use.
+
+## G. A smaller LLM for the Mac (to do)
+
+Noted 2026-11-16. With Unsloth Studio holding Gemma 4 12B, memory on the 24 GB
+M4 Pro is under strain during the check. Try a smaller model in Studio, add it
+to `models.json` and `LOCAL_MODELS` in `interview.py`, and compare it on the
+synthetic interview with `--key` against the 12B result above (114 real names of
+117 flags, organizations 37/38) before switching the default.

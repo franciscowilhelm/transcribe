@@ -27,7 +27,9 @@ from console import force_utf8
 HERE = Path(__file__).resolve().parent
 TRANSCRIPT_SUFFIX = "_transcript.txt"
 DEFAULT_SPEAKER_NAMES = {"SPEAKER_00": "Interviewerin", "SPEAKER_01": "Befragte"}
-STRATA_MODEL = "swift-iq2_xs"
+# Local servers pi may list in models.json, in order of preference: Strata on the
+# GPU box, Unsloth Studio on the Mac. The first one listed is the default.
+LOCAL_MODELS = ("swift-iq2_xs", "unsloth/gemma-4-12B-it-qat-GGUF")
 OLLAMA_MODEL = "gemma4:12b"
 SAMPLE_TURNS = 2
 SAMPLE_CHARS = 110
@@ -142,13 +144,16 @@ def child_env() -> dict[str, str]:
 
 
 def default_llm() -> str | None:
-    """The Strata model when pi links it in models.json, else None."""
+    """The first of LOCAL_MODELS that pi lists in models.json, else None."""
     from deid_llm import resolve_model
 
-    try:
-        return STRATA_MODEL if resolve_model(STRATA_MODEL) else None
-    except (OSError, ValueError):
-        return None
+    for model in LOCAL_MODELS:
+        try:
+            if resolve_model(model):
+                return model
+        except (OSError, ValueError):  # unreadable models.json, or not on localhost
+            continue
+    return None
 
 
 def positive_int(text: str) -> bool | str:

@@ -3,7 +3,7 @@ import pytest
 
 from deid_flag import Flag
 from deid_llm import (
-    RESPONSE_SCHEMA, DEFAULT_URL, build_prompt, check_flags, check_local_url, keep,
+    RESPONSE_SCHEMA, DEFAULT_URL, build_prompt, check_flags, check_local_url, keep, resolve_api_key,
     make_ask, resolve_model, strata_request_body,
 )
 from transcript_to_docx import parse_transcript
@@ -105,6 +105,16 @@ def test_resolve_model_reads_endpoint_key_and_output_cap_from_models_json(tmp_pa
     assert target["endpoint"] == "http://127.0.0.1:8080/v1/chat/completions"
     assert target["api_key"] == "sk-strata-abc"
     assert target["max_tokens"] == 4096
+
+
+def test_api_key_resolves_like_pi(monkeypatch):
+    assert resolve_api_key("sk-literal") == "sk-literal"
+    assert resolve_api_key("!printf 'sk-from-command\\n'") == "sk-from-command"
+    monkeypatch.setenv("DEID_TEST_KEY", "sk-from-env")
+    assert resolve_api_key("DEID_TEST_KEY") == "sk-from-env"
+    assert resolve_api_key("UNSET_DEID_TEST_KEY") == "UNSET_DEID_TEST_KEY"
+    with pytest.raises(ValueError, match="failed"):
+        resolve_api_key("!exit 3")
 
 
 def test_resolve_model_refuses_a_remote_provider_and_unknown_models(tmp_path):

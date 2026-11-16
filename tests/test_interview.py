@@ -94,6 +94,18 @@ def test_read_dotenv_ignores_comments_and_strips_quotes(tmp_path):
     assert read_dotenv(tmp_path / "missing") == {}
 
 
+def test_default_llm_prefers_the_first_local_model_listed(monkeypatch):
+    import deid_llm
+
+    listed = {"unsloth/gemma-4-12B-it-qat-GGUF"}
+    monkeypatch.setattr(deid_llm, "resolve_model", lambda m: {"model": m} if m in listed else None)
+    assert interview.default_llm() == "unsloth/gemma-4-12B-it-qat-GGUF"
+    listed.add("swift-iq2_xs")
+    assert interview.default_llm() == "swift-iq2_xs"
+    listed.clear()
+    assert interview.default_llm() is None
+
+
 def test_ask_plan_for_new_audio(tmp_path, monkeypatch):
     monkeypatch.setattr(interview, "default_llm", lambda: "swift-iq2_xs")
     audio = tmp_path / "a.m4a"

@@ -15,7 +15,8 @@ layers and keeps everything any layer finds:
 With ``--llm`` a local LLM then drops the flags that are clearly not names,
 such as job titles and generic nouns (see ``deid_llm.py``). The model name picks
 the server: a model listed in pi's ``models.json`` (e.g. ``swift-iq2_xs`` on
-Strata) is asked over its OpenAI-compatible endpoint, any other name goes to a
+Strata, or ``unsloth/gemma-4-12B-it-qat-GGUF`` in Unsloth Studio) is asked over
+its OpenAI-compatible endpoint, any other name goes to a
 local Ollama server.
 
 Occupations and dates are deliberately not flagged: the guideline keeps them.
@@ -369,7 +370,8 @@ def main() -> int:
     parser.add_argument(
         "--llm", metavar="MODEL",
         help="Local LLM that drops flags that are clearly not names: a pi models.json "
-             "model (e.g. swift-iq2_xs on Strata), or an Ollama model (e.g. gemma4:12b)",
+             "model (e.g. unsloth/gemma-4-12B-it-qat-GGUF in Unsloth Studio, swift-iq2_xs "
+             "on Strata), or an Ollama model (e.g. gemma4:12b)",
     )
     parser.add_argument(
         "--llm-url", default=DEFAULT_URL,

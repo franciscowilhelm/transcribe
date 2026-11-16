@@ -9,10 +9,10 @@ leave it.
 
 Two servers are supported and picked by the model name in ``--llm``:
 
-- A model listed in pi's ``models.json`` (default ``swift-iq2_xs`` on the
-  Strata local llama.cpp server) is asked over the OpenAI-compatible
-  ``/chat/completions`` endpoint, using the endpoint, key and output cap
-  already configured for pi.
+- A model listed in pi's ``models.json`` (``swift-iq2_xs`` on the Strata
+  llama.cpp server, or ``unsloth/gemma-4-12B-it-qat-GGUF`` in Unsloth Studio)
+  is asked over the OpenAI-compatible ``/chat/completions`` endpoint, using
+  the endpoint, key and output cap already configured for pi.
 - Any other name goes to a local Ollama server, as before.
 """
 
@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import subprocess
 import sys
 import time
 import urllib.error
@@ -107,6 +109,24 @@ def read_pi_models(path: Path | None = None) -> dict:
     return json.loads((path or PI_MODELS_PATH).read_text(encoding="utf-8"))
 
 
+def resolve_api_key(value: str) -> str:
+    """The key pi would use for a models.json ``apiKey`` value.
+
+    As in pi: ``!command`` runs the command and uses its output, the name of a
+    set environment variable uses that variable, anything else is the key itself.
+    """
+    if value.startswith("!"):
+        result = subprocess.run(
+            value[1:], shell=True, capture_output=True, text=True, timeout=30
+        )
+        if result.returncode:
+            raise ValueError(f"the apiKey command in models.json failed (exit {result.returncode})")
+        return result.stdout.strip()
+    if re.fullmatch(r"[A-Z_][A-Z0-9_]*", value) and value in os.environ:
+        return os.environ[value]
+    return value
+
+
 def resolve_model(model: str, path: Path | None = None) -> dict | None:
     """The Strata endpoint for ``model`` as pi configures it, or None if it is
     not in ``models.json``.
@@ -127,7 +147,7 @@ def resolve_model(model: str, path: Path | None = None) -> dict | None:
                 continue
             base_url = check_local_url(provider["baseUrl"])
             max_tokens = entry.get("maxTokens") or 1024
-            api_key = provider.get("apiKey", "")
+            api_key = resolve_api_key(provider.get("apiKey", ""))
             return {
                 "provider": name,
                 "model": model,
