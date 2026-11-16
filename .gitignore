@@ -29,6 +29,9 @@ transcriptions/
 *_transcript*.srt
 *_transcript*.vtt
 *_transcript*.json
+# ...except the synthetic demo run (no real interview)
+!demo/*_transcript*.txt
+!demo/*_transcript*.json
 
 # Local model/checkpoint exports (Hugging Face's global cache is outside this repo)
 models/
