@@ -4,8 +4,7 @@ Audio/video transcription with Whisper on Apple Silicon (MPS/Metal), NVIDIA (CUD
 and Intel Xe iGPUs (XPU). The default model transcribes **Swiss German speech into
 Standard German text**; whisper.cpp is available for other languages.
 
-Open questions, measurements, and decisions from the Intel iGPU port are tracked in
-[mds/OPEN_POINTS.md](mds/OPEN_POINTS.md).
+Open questions and decisions are tracked in [mds/OPEN_POINTS.md](mds/OPEN_POINTS.md).
 
 ## Quick Start
 
@@ -249,6 +248,14 @@ Eine Art wie man sich vorstellen kann, was Arbeit eigentlich für eine Rolle spi
   enough to split subtitle cues, but not for word-exact timing.
 - Transcribing turn by turn picks up short backchannels ("Mhm.", "Ja.") as their
   own turns. Very short turns occasionally come back as a guessed word or two.
+- Runaway decoding is reported, not repaired. A chunk or turn is flagged when
+  decoding hits the 512-token limit, when the text is repetitive (compression
+  ratio above 2.4), or when it holds more than 30 characters per second of audio.
+  Each hit is printed at the end of the run as `Warning: check 00:12:03-00:12:38: …`,
+  saved in `<input>_transcript.suspects.json`, and, with `--speakers -f json`,
+  listed under `metadata.suspect_spans`. `transcript_to_docx.py` marks the stretch
+  in the Word document (see "Word document"). A wrong guess of plausible length is
+  not caught.
 - No language detection: `-l` must name the language (default `de`).
 - Licensed CC BY-NC 4.0, like the Whisper fine-tune. 4.1 GB download.
 
@@ -427,7 +434,7 @@ Pilot results (12 SwissDial clips, `Flix-AI/flix-swissgerman-full`):
 Treat the fidelity result as **provisional**: greedy decoding is discrete, the clips
 are 2–6 s of read speech that never cross a 30 s boundary, and n = 12. Ground-truth
 WER from this harness also needs a number/punctuation normalizer before it means
-anything. See sections B1c and D of [mds/OPEN_POINTS.md](mds/OPEN_POINTS.md).
+anything. See sections B and G of [mds/OPEN_POINTS.md](mds/OPEN_POINTS.md).
 
 ## Speaker labels
 
@@ -486,6 +493,12 @@ style, `Transcript Timestamp`, so setting that style to Hidden removes all of th
 keeps the corrections. `--no-timestamps` leaves them out from the start, but rerunning
 from the `.txt` discards edits made in Word. The output goes next to the input by
 default (`-o` to change; `--title ''` drops the heading).
+
+If `transcribe.py -e cohere` flagged stretches where decoding may have run away, it
+leaves an `interview_transcript.suspects.json` next to the transcript. The Word
+document then shows those stretches in red with a wavy underline, each with a Word
+comment giving the time range and the reason. The file is picked up automatically;
+`--suspects FILE` names another one.
 
 ### Extracting one speaker's turns
 
@@ -922,4 +935,4 @@ uv add https://github.com/explosion/spacy-models/releases/download/en_core_web_s
 - **Known platform split:** the lock file resolves transformers 5.5.4 on Windows
   (`optimum-intel` pins `<5.6`) and 5.14.1 on macOS. Generation behaviour can differ
   between minor versions, so keep fidelity comparisons within one platform until
-  this is unified — see section B3 of [mds/OPEN_POINTS.md](mds/OPEN_POINTS.md).
+  this is unified — see section F2 of [mds/OPEN_POINTS.md](mds/OPEN_POINTS.md).

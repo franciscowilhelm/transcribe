@@ -11,7 +11,7 @@ scoring against a short ground-truth transcript. When per-clip references are
 available they are scored too, but drift-from-fp32 is the number that decides
 whether the iGPU is safe for this workload.
 
-See mds/OPEN_POINTS.md section B.
+See mds/OPEN_POINTS.md sections B4 and G.
 """
 
 from __future__ import annotations

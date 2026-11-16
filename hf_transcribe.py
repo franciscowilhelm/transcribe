@@ -57,7 +57,7 @@ def select_device(
     no XMX matrix units, so fp16 buys no matmul throughput there; measured, it
     was both slower than fp32 (7.07 vs 5.66 s per 30 s window) and the only
     configuration carrying a precision risk against the bf16 checkpoint. See
-    mds/OPEN_POINTS.md sections B and D2.
+    mds/OPEN_POINTS.md section G.
     """
     requested = requested.lower()
     if requested in {"auto", "cuda"}:

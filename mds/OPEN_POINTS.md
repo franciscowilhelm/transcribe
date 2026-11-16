@@ -1,396 +1,285 @@
 # Open Points
 
-Tracked on the `intel-igpu` branch. Context: the pipeline was built on an
-Apple M4 with MLX/Metal. It is being brought to a Windows box with an Intel
-Core Ultra 7 255U (Arrow Lake-U / Meteor Lake silicon, Xe-LPG iGPU, 4 Xe-cores
-/ 64 EUs, no XMX matrix units, ~120 GB/s LPDDR5X shared with the CPU).
+Last restructured 2026-11-16. Part I holds points that apply on every machine;
+Part II holds points tied to one backend.
 
-Target workload: ~30 h of interview audio, in ~1 h sessions spread over weeks
-or months, using `Flix-AI/flix-swissgerman-full` only.
-**Fidelity is the priority; throughput is not.** The one hard constraint is
-that the machine must stay usable while a transcription runs.
+## Context
 
-**Corpus language is not yet settled.** It is undecided whether the recordings
-will contain Swiss German dialect at all, or only Standard German spoken with
-a Swiss accent. This materially affects how the model should be evaluated — a
-Swiss-German fine-tune is doing dialect-to-Standard-German normalization in
-the first case and ordinary German ASR in the second — and it affects whether
-Flix remains the right choice. Revisit once the first real interviews exist.
-
----
-
-## Status
-
-**Decided:** `xpu-fp32` is the default. It was the fastest configuration
-measured (5.66 s per 30 s window, ~11 min per hour of audio), it keeps the CPU
-free, and it avoids the fp16 precision question against a bf16 checkpoint
-entirely. `select_device()` therefore defaults XPU to fp32 rather than fp16.
-
-**Decided:** persistent GPU kernel caching is enabled (`xpu_runtime.py`),
-trading a few GB of disk for eliminating the per-process kernel compilation
-cost. See D3.
-
-**Deferred to the first ground-truthed interview (5–10 min with a reference
-transcript):** everything in sections A and B below, plus D4 and D5. None of
-it can be resolved on read-sentence clips of 2–6 s. That single recording is
-the gate for: the 30 s boundary damage (A1), whether beam search helps (A2),
-whether fp16 diverges under long-form decoding (B1), and what WER means once a
-text normalizer exists (D4).
+- **Platforms.** Apple Silicon (Metal/MPS, M4 Pro 24 GB) and NVIDIA (CUDA,
+  RTX 3080 Ti on Windows) are the two platforms being worked on. Intel XPU works
+  but is slow and is **parked**; see section G.
+- **Corpus.** The interviews are Swiss speakers talking **Standard German**.
+  There is no Swiss German dialect in the material. The Swiss German fine-tunes
+  are therefore doing ordinary German ASR on accented speech, not
+  dialect-to-Standard-German normalization. Consequences are in B1.
+- **Production path.** `interview.py` defaults to `-e cohere --speakers`
+  (`Flurin17/cohere-transcribe-swiss-german`, one transcription per diarized
+  speaker turn). `transcribe.py` alone defaults to `-e hf`
+  (`Flurin17/whisper-large-v3-turbo-swiss-german`).
+- **Model choice** between those two is being made by students reviewing 5-min
+  transcripts, not by benchmark WER.
+- **Gate.** Most open measurements below need one checked reference transcript
+  of real interview audio (5–10 min). None is in the repo yet.
 
 ---
 
-## A. Fidelity — decoding quality
+# Part I — General (all platforms)
 
-These are independent of the hardware backend and are, together, a larger
-accuracy lever than the choice of iGPU runtime. Worth fixing on any path.
+## A. Decoding quality — main work area
 
-### A1. Hard 30 s chunk boundaries with no overlap — highest priority
+State of the code on 2026-11-16, per engine:
 
-`hf_transcribe.py:84` slices audio into fixed 30 s windows:
+| | `hf` (Whisper fine-tune) | `cohere` (production) | `cpp` | `granite` |
+|---|---|---|---|---|
+| Window cuts | hard 30 s, no overlap | quietest point near each 35 s; per speaker turn with `--speakers` | whisper.cpp's own long-form | hard 240 s |
+| Search | greedy | greedy (checkpoint default) | library default | temperature 0 |
+| Loop / hallucination guards | none | detection only (A3) | temperature step, log-prob and entropy thresholds | repetition penalty 1.05 |
+| Context across windows | none | none | off (`no_context`) | none |
 
-```python
-for index, start in enumerate(range(0, len(audio), chunk_size), start=1):
-    chunk = audio[start : start + chunk_size]
-```
+None of A1–A4 has been measured on interview audio. The points were written
+for the Whisper path; the Cohere path, which is the one in use, avoids A1 but
+has its own gaps (A5, and no recovery in A3).
 
-There is no stride, overlap, or boundary reconciliation. Each cut lands
-mid-word roughly half the time, damaging a word or two on each side.
+### A1. Hard 30 s cuts — open for `hf`, mitigated for `cohere`
 
-A 1 h interview crosses **120 such boundaries**. Rough estimate: 150–250
-damaged words per hour against ~9,000 spoken words, i.e. a ~2 % WER floor
-imposed by the chunking alone — larger than any plausible fp16-vs-fp32 effect.
+`hf_transcribe.py:165` (`transcribe_chunks`) and `hf_transcribe.py:347`
+(`transcribe_words`) slice the audio into fixed 30 s windows. A cut lands
+mid-word about half the time. Over a 1 h interview that is 120 cuts; the
+estimate of 150–250 damaged words (~2 % WER) is a guess, not a measurement.
 
-Fix: use Transformers' long-form path — either sequential long-form decoding,
-or chunked decoding with `chunk_length_s` plus a proper stride so overlapping
-regions are merged rather than cut. `diarized_transcribe.py:289` has the same
-pattern and needs the same treatment.
+The Cohere path does not have this problem in the same form:
+`CohereTranscriber.quiet_chunks` (`cohere_engine.py:57`) cuts at the quietest
+point near each 35 s boundary, and with `--speakers` each turn is transcribed
+on its own.
 
-### A2. Greedy decoding
+The fix proposed earlier, Transformers' sequential long-form decoding, does
+not fit: it seeks by the model's predicted timestamp tokens, and these
+fine-tunes place them seconds off (the reason word times come from DTW
+alignment, `hf_transcribe.py:338`).
 
-`diarized_transcribe.py:309` sets `num_beams=1` explicitly;
-`hf_transcribe.py:99` inherits Whisper's greedy default. Beam search is
-typically a 5–15 % relative WER improvement on difficult audio, and Swiss
-German dialect qualifies.
+Suggested fix: give `hf` the same quiet-point cuts as Cohere, capped at 30 s.
+That needs the splitter moved out of the Cohere processor, where it is the
+private `_split_audio_chunks_energy` and can disappear in a Transformers
+upgrade. `granite_engine.py:88` has the same hard cut at 240 s.
 
-Note this is unusually cheap on this hardware: decoding is bandwidth-bound
-(~800 MB of decoder weights read per step), and multiple beams reuse the same
-weight read. Expect `num_beams=5` to cost roughly 20–40 % more wall clock, not
-400 %. Verify rather than assume.
+### A2. Greedy decoding — open, untested
 
-### A3. No temperature fallback or hallucination guards
+`hf_transcribe.py:366` sets `num_beams=1`; `transcribe_chunks` and
+`cohere_engine.py:48` inherit greedy from the checkpoints. Beam search has not
+been tried on any engine. Its cost on CUDA and MPS is unknown; the earlier
+"20–40 % more wall clock" figure was an argument about the Intel iGPU. With
+Standard German speech the expected gain is smaller than it was assumed for
+dialect. Lower priority than A1 and A3.
 
-The standard OpenAI fallback loop — `temperature=(0.0, 0.2, ..., 1.0)` gated on
-`compression_ratio_threshold` and `logprob_threshold` — is absent everywhere.
-This is what recovers from repetition loops and hallucinated runs. On 1 h
-interviews an unrecovered loop can consume a large span of transcript.
+### A3. Loop and hallucination guards — detection done for `cohere`, open for `hf`
 
-### A4. `condition_on_prev_tokens=False`
+**Cohere, detection (2026-11-16).** `suspect_reason()` in `cohere_engine.py`
+checks every transcribed chunk or speaker turn for three things: decoding that
+stopped at the 512-token limit without an end token, a compression ratio above
+2.4 (Whisper's default; a repetition loop), and more than 30 characters per
+second of audio. Hits are printed as `Warning: check 00:12:03-00:12:38: …` at
+the end of the run, written to `metadata.suspect_spans` in the `--speakers`
+JSON output, and saved as `<transcript>.suspects.json` next to the transcript.
+`transcript_to_docx.py` picks that file up and sets the stretch in red with a
+wavy underline and a Word comment giving the reason.
 
-Set at `diarized_transcribe.py:306`. Discards cross-window context. It pairs
-with A1: independent windows are what make batching free, but they also cost
-context. Decide deliberately once A1 is resolved, and measure the trade.
+Checked on the demo interview (CPU): no hits; ordinary chunks sit at
+compression ratio ~1.5 and ~12 characters per second; the token-limit check
+fires when the limit is forced down to 5.
+
+Still open:
+
+- No real loop has been observed or reproduced, so the detector is untested on
+  the failure it is for. The 30 characters-per-second threshold is a guess and
+  needs a look at real interviews.
+- It cannot catch a wrong guess of plausible length, which is the short-turn
+  case in A5 ("werden." came back for a 0.3 s slice of the demo).
+- The Word marking was read back with python-docx (runs, comment, and name
+  highlights inside a marked stretch) but not yet looked at in Word itself.
+- **Recovery** is not attempted. A flagged chunk could be decoded again with a
+  repetition penalty or split in two; decide once a real loop has been seen.
+
+**`hf`.** Nothing yet. `suspect_reason()` is engine-independent and could be
+called from `transcribe_words`. For recovery there is Whisper's temperature
+fallback (`temperature=(0.0, 0.2, …)` with `compression_ratio_threshold` and
+`logprob_threshold`); check first that the installed Transformers applies it
+to single 30 s windows and not only to long-form input.
+
+Only `cpp` has built-in guards (`transcribe.py:372`).
+
+### A4. Context across windows — structural, not a flag
+
+`condition_on_prev_tokens=False` at `hf_transcribe.py:365` has no effect as
+the code stands: every window is a separate `generate()` call, so there is no
+previous text to condition on. Context can only come back with a long-form
+path (see A1). Conditioning is also the usual source of repetition loops, so
+leave it off unless a measurement says otherwise.
+
+### A5. Per-turn transcription on the Cohere path — new, unmeasured
+
+With `--speakers`, each diarized turn is transcribed alone
+(`cohere_speaker_words`, `speaker_spans` in `cohere_engine.py:100`). Read from
+the code, not measured:
+
+- Short turns ("mhm", "ja"; anything from 0.2 s) are decoded with no
+  surrounding speech. Very short inputs are where ASR models tend to invent
+  text.
+- A diarization boundary inside a word cuts the word. The 0.15 s padding
+  reduces this but does not remove it.
+- During overlapping speech the span belongs to one speaker, but the audio
+  holds both voices.
+
+Compare a `--speakers` transcript against the same recording without
+`--speakers` once a reference exists.
+
+### Suggested order
+
+1. Checked reference transcript (the gate).
+2. A3: detection and Word marking are in for `cohere`; watch for the first
+   real hit and judge the thresholds on it.
+3. A1 for `hf`, if `hf` stays in the running after the student review.
+4. A5 comparison, then A2.
+
+## B. Evaluation
+
+### B1. What the corpus language changes — open
+
+- It is unknown whether the Swiss German fine-tunes help or hurt on Standard
+  German with a Swiss accent, compared with the base models
+  (`openai/whisper-large-v3`, base Cohere Transcribe). Worth one comparison on
+  the reference recording.
+- The fine-tunes were trained to rewrite dialect. On the SwissDial pilot they
+  paraphrased (`welche` → `die`). For a verbatim interview transcript in
+  Standard German that is an error, not normalization. Ask the students to
+  watch for it.
+- References are now verbatim, so WER against them is meaningful once B2 is
+  done.
+
+### B2. WER needs a text normalizer — open
+
+`benchmark_swissdial.py` lowercases and strips punctuation only. Numbers are
+scored as errors (`achtzig` vs `80`), and `ß` vs `ss` will be once references
+come from Swiss writers. Add number and `ß` folding before quoting a WER.
+
+### B3. SwissDial is a regression check only
+
+75 read sentences in dialect (`tests/swiss-dial-samples/manifest.csv`, 8
+dialects). It differs from the corpus twice over: read instead of spontaneous
+speech, and dialect instead of Standard German. Use it to catch breakage, not
+to rank models or predict interview accuracy. If it is reported at all, report
+per dialect: Bern clips were near perfect in the pilot while several Aargau
+clips degraded badly.
+
+### B4. `fidelity_check.py` covers only CPU and XPU
+
+Its configurations are `cpu-fp32`, `xpu-fp32`, `xpu-fp16`, and it defaults to
+the Flix checkpoint. The precision in use on the two active platforms has
+never been compared against fp32 (see E1 and F1). Adding `cuda-bf16` and
+`mps-fp16` configurations is a small change.
+
+## C. Audio preprocessing — not started, deferred
+
+Every engine gets the raw file, decoded and resampled to 16 kHz mono by
+ffmpeg. Candidates: noise reduction (DeepFilterNet, ffmpeg `afftdn`/`arnndn`),
+loudness normalization (`loudnorm`), a high-pass filter, and voice activity
+detection to skip silences.
+
+Whisper-family models are trained on noisy audio, and enhancement can add
+artefacts that raise WER. Decide by measurement only: the same interview raw
+and preprocessed, with and without `--speakers` (diarization may react
+differently), against the reference transcript.
+
+## D. De-identification LLM
+
+Done on 2026-11-16: `interview.py` offers the first of `swift-iq2_xs` (Strata)
+and `unsloth/gemma-4-12B-it-qat-GGUF` (Unsloth Studio,
+`http://127.0.0.1:8888/v1`) listed in `~/.pi/agent/models.json`, with Ollama
+`gemma4:12b` as the suggestion when neither is listed. `deid_llm.py` resolves
+`apiKey` as pi does. Results are in the README. The open follow-up is
+Mac-specific; see E2.
 
 ---
 
-## B. Fidelity — numerics
+# Part II — Platform-specific
 
-### B1. bf16 → fp16 on the iGPU (the measurement in progress)
+## E. Metal / Apple Silicon (active)
 
-`Flix-AI/flix-swissgerman-full` is a full fine-tune of whisper-large-v3 —
-32 encoder layers, 32 decoder layers, `d_model` 1280, 1.55 B params, trained
-and published in **bf16** (per its `config.json`).
+### E1. fp16 against bf16 checkpoints — unmeasured on MPS
 
-The absence of bf16 on this iGPU is now **confirmed on hardware**, not
-inferred:
+`select_device()` uses fp16 on MPS. The Cohere and Flix checkpoints are
+published in bf16, and fp16 has less exponent range. The only check so far ran
+on XPU (12 short clips, no divergence; see G). Nothing has been measured on
+MPS, and nothing on long recordings. Needs B4.
 
-```
-torch.xpu.get_device_properties(0).has_bfloat16_conversions : False
-OpenVINO GPU OPTIMIZATION_CAPABILITIES : ['FP32', 'BIN', 'FP16', 'INT8', ...]
-```
+### E2. A smaller LLM for the 24 GB Mac — to do
 
-Neither runtime offers bf16. The checkpoint's native precision is therefore
-unavailable on the iGPU, and the choice is fp16 or fp32.
+With Unsloth Studio holding Gemma 4 12B, memory is under strain during the
+check. Try a smaller model in Studio, add it to `models.json` and
+`LOCAL_MODELS` in `interview.py`, and compare on the synthetic interview with
+`--key` before switching the default. Baseline with the 12B: 117 flags, 114
+real names, persons and places 100 %, organizations 37/38, 4.5 min in total.
 
-fp16 has substantially less exponent range than bf16, and whisper-large-v3 has
-known activation outliers. This usually survives, but "usually" is not
-sufficient for irreplaceable interview material.
+### E3. Notes
 
-### B1a. fp32 on the iGPU may make B1 moot
+- `granite` runs only here (mlx-audio).
+- The Mac's Hugging Face cache holds only
+  `Flurin17/cohere-transcribe-swiss-german` for transcription. Anything that
+  loads the Whisper checkpoints (`-e hf`, `benchmark_swissdial.py`) downloads
+  them again on first use.
 
-Both runtimes advertise FP32 on the GPU, and the device reports **16.40 GiB**
-addressable. fp32 large-v3 is ~6.2 GB of weights, which fits with room to
-spare.
+## F. CUDA / NVIDIA (active)
 
-fp32 on the iGPU would give numerics equivalent to the CPU reference (modulo
-reduction order) while still keeping the CPU free — the only actual constraint
-on this workload. It costs roughly 2× the decode bandwidth of fp16, so
-expect something near RTF 0.6 rather than 0.33, i.e. ~35 min for a 1 h
-interview. Given that throughput is not a priority, this may simply be the
-right answer.
+### F1. Precision — no open question on RTX 30xx and newer
 
-Evaluate it alongside fp16 rather than assuming fp16 is the target.
+bf16 is the default where the GPU supports it, which is the checkpoints' own
+precision. Older cards fall back to fp16 and share E1.
 
-### B1c. Pilot result — fp16 shows no divergence (provisional)
+### F2. Transformers version differs between Windows and the Mac — open
 
-12 SwissDial clips, `benchmarks/fidelity-swissdial-pilot.json`:
+`uv.lock` resolves transformers 5.5.4 on win32 and 5.14.1 on darwin, because
+`optimum-intel` pins `<5.6`. Generation behaviour can differ between those
+versions, so Mac and CUDA transcripts are not strictly comparable.
 
-| config | drift from cpu-fp32 | identical clips |
-|---|---|---|
-| xpu-fp32 | 0 edits / 130 words | 12/12 |
-| xpu-fp16 | 0 edits / 130 words | 12/12 |
+No Python file imports `openvino` or `optimum`; the three win32 dependencies
+(`openvino`, `openvino-genai`, `optimum-intel`) were added for an OpenVINO
+path that was never written. Removing them should let both platforms resolve
+the same version. Not done: it needs a re-lock and a test run on the Windows
+box.
 
-Both iGPU configurations reproduced the CPU fp32 transcript **word for word**.
-The feared fp16 overflow did not materialise.
+### F3. Notes
 
-Treat as provisional, for three reasons:
+- A `uv sync` or `uv run` without `--extra cuda` reinstalls CPU-only torch on
+  Windows. `warn_if_cuda_torch_missing()` reports it.
+- The PyPI `pywhispercpp` wheels have no CUDA, so `-e cpp` runs on CPU on
+  Windows unless it is built from source.
 
-1. Greedy decoding is discrete. Small numeric perturbations frequently fail to
-   flip an argmax, so identical output demonstrates the absence of gross
-   breakage rather than numeric equivalence. Beam search (A2) may be more
-   sensitive.
-2. The clips are 2–6 s of read speech. Nothing crosses a 30 s boundary and
-   there is no long-form decoding, so errors have no opportunity to compound
-   across windows as they would over 120 windows of a 1 h interview.
-3. n = 12.
+## G. Intel XPU (parked)
 
-Re-confirm on real interview audio before this is closed.
+Xe-LPG iGPU (Core Ultra 7 255U). Works through `torch.xpu` for the `hf` and
+`cohere` engines. Not being worked on because it is slow next to CUDA and
+Metal. Measurements and setup are in the README ("Intel Xe iGPU (XPU)
+support", "Fidelity checking").
 
-### B1b. Measurement plan
+Decisions that stand:
 
-Transcribe real interview audio on **CPU fp32**, treat that as the reference,
-and measure divergence of **XPU fp32**, **XPU fp16**, and **OpenVINO GPU
-fp16** against it. Comparing accelerated output to fp32 output is far more
-sensitive than comparing either to a short reference transcript.
+- **fp32 is the XPU default.** The iGPU has no bf16. fp32 measured faster than
+  fp16 (5.66 s vs 7.07 s per padded 30 s window; CPU fp32 12.42 s).
+- **Persistent kernel cache** (`xpu_runtime.py`): first window 1112 s cold,
+  12 s warm, for 1.2 GB on disk.
+- **`load_speech_model()`** stages the checkpoint in bf16 and widens on the
+  device: peak process memory 12.48 → 7.21 GB. `device_map="xpu"` fails on a
+  per-allocation limit.
+- **INT8 and OpenVINO** were dropped; see F2 for the leftover dependencies.
 
-Outcome determines the path:
-- XPU fp32 matches CPU fp32 → use it; fidelity question closed.
-- fp16 also matches → use fp16 for the extra speed, but only if it genuinely
-  matches.
-- Systematic divergence on both → fall back to CPU fp32 at reduced thread
-  count and below-normal priority (~RTF 1.0, so ~1 h compute per 1 h
-  interview, machine stays usable). Acceptable given the timeline.
+Unresolved, only relevant if XPU work resumes:
 
-### B2. INT8 weight compression — deliberately dropped
-
-INT8 (`--weight-format int8`) roughly halves decoder bandwidth and would be
-the main throughput lever. It is **out of scope** because throughput is not a
-constraint here and it costs fidelity. Revisit only if the timeline changes.
-
-### B3. Transformers version divergence across platforms
-
-The current lock resolves **transformers 5.5.4 on win32** but **5.14.1 on
-darwin**, because `optimum-intel 2.1.0` pins `transformers<5.6`. Generation
-behaviour can differ between minor versions, which would confound any
-Mac-vs-Windows fidelity comparison. Either pin both platforms to the same
-version, or make sure comparisons are always within one platform.
-
----
-
-## C. Portability blockers
-
-### C1. `select_device()` has no `xpu` branch
-
-`hf_transcribe.py:21` hard-rejects anything outside cpu/cuda/mps. It is
-imported by `diarized_transcribe.py`, `benchmark_swissdial.py`, and
-`translate.py`, so it gates the whole Windows path.
-
-### C2. `benchmark_swissdial.py` refuses to run without MPS/CUDA
-
-`benchmark_swissdial.py:69` errors out otherwise. This is the existing WER
-harness and the natural place to host the fidelity comparison, so it needs an
-xpu/openvino branch.
-
-### C3. `pyproject.toml` changes made on this branch
-
-- `mlx-audio` gated to `sys_platform == 'darwin'` (it is Apple-silicon only
-  and blocked resolution on Windows entirely).
-- `requires-python` capped at `<3.14`: torch+xpu has no 3.14-compatible
-  triton-xpu on Windows. Matches the existing `.python-version` pin of 3.13.
-- `[tool.uv] environments` restricted to darwin + win32, and
-  `override-dependencies` confining `triton-xpu` / `pytorch-triton-xpu` to
-  Linux. torch+xpu publishes an unconditional triton requirement that only has
-  Linux wheels, and uv treats `sys_platform` and `platform_system` as
-  independent markers, so it could not otherwise solve the win32 split.
-
-These should be reviewed before merging back, to confirm the Mac path is
-unaffected.
-
----
-
-## D. Methodology
-
-### D1. The SwissDial eval set is too small for fine distinctions
-
-> **Update:** the benchmark now reads `tests/swiss-dial-samples/manifest.csv`,
-> 75 clips with Standard German references, and includes Flurin and Cohere.
-
-Originally, `benchmark_swissdial.py` scored 16 clips against **2** reference sentences.
-That is adequate for catching gross breakage but cannot resolve differences of
-a few percent WER. Model-vs-model rankings from it (flix > apex > vanilla)
-should be treated as directional.
-
-For numeric-precision work, prefer divergence against a same-model fp32
-reference on real audio, as described in B1.
-
-### D2. First measurements — the estimates were pessimistic and mis-ordered
-
-Measured on 12 SwissDial clips, per padded 30 s window:
-
-| config | steady/window | RTF | vs realtime | est. per 1 h | 1st window |
-|---|---|---|---|---|---|
-| cpu-fp32 | 12.42 s | 0.414 | 2.4× | ~25 min | 10.5 s |
-| xpu-fp32 | 5.66 s | 0.189 | 5.3× | ~11 min | **1524 s** |
-| xpu-fp16 | 7.07 s | 0.236 | 4.2× | ~14 min | **325 s** |
-
-Two things the bandwidth model got wrong:
-
-- Every configuration is **faster** than predicted (fp16 was estimated at RTF
-  0.33 and fp32 at ~0.6).
-- **fp32 beat fp16**, which the model says should be impossible — fp32 moves
-  twice the weight bytes per token. Xe-LPG has no XMX, so fp16 buys no matmul
-  throughput and may only add conversion overhead; oneDNN kernel selection
-  probably differs too. The fp16 run also executed last in a single process
-  holding ~15 GB, so memory pressure is a confound. Re-measure with the
-  process isolation now in `fidelity_check.py` before trusting the ordering.
-
-### D3. First-window GPU kernel compilation is severe and cacheable
-
-The first inference on XPU pays one-off SYCL/oneDNN kernel compilation:
-**1524 s for fp32** and 325 s for fp16 — 25 minutes before the first fp32
-transcript appeared. Steady state afterwards is 5–7 s per window.
-
-**Addressed.** `xpu_runtime.py` sets `SYCL_CACHE_PERSISTENT` /
-`SYCL_CACHE_DIR` and Intel's `NEO_CACHE_PERSISTENT` / `NEO_CACHE_DIR` /
-`NEO_CACHE_MAX_SIZE` (4 GB) before torch loads, moving the cost to once per
-machine. The cache lives in `~/.cache/intel-gpu-kernels`; override with
-`TRANSCRIBE_GPU_CACHE_DIR`.
-
-The module must be imported **before** `torch`, since the SYCL runtime and
-Level Zero driver read these variables at initialisation. Entry points that
-import torch without importing `xpu_runtime` first will silently pay the full
-compilation cost — currently wired into `hf_transcribe.py` and
-`fidelity_check.py` only. `transcribe.py` and `translate.py` still need it.
-
-Measured, same 3 clips, `xpu-fp32`:
-
-| run | first window | steady windows | cache |
-|---|---|---|---|
-| cold | 1112.4 s | 4.6 s, 5.8 s | 0 → 1225.6 MB |
-| warm | 12.0 s | 4.5 s, 6.5 s | 1225.6 MB, unchanged |
-
-A 93× reduction on the first window, for 1.2 GB on disk — less than the "few
-GB" budgeted. The cache did not grow on the second run, confirming reuse.
-
-Note this also means a run's wall clock is misleading on a cold cache, and
-short runs are dominated by compilation.
-
-### D6. Peak memory — the staging copy, not the compiler
-
-Loading the model, not compiling kernels, dominates peak memory. The warm run
-peaked as high as the cold one, which ruled out the compiler as the cause.
-
-Isolated load measurements for whisper-large-v3 at fp32 on XPU:
-
-| strategy | peak process | outcome |
-|---|---|---|
-| `from_pretrained(dtype=fp32).to("xpu")` | 12.48 GB | works |
-| `from_pretrained(device_map="xpu")` | — | **fails** |
-| load bf16 → `.to("xpu")` → `.float()` | **7.21 GB** | works |
-
-Asking for fp32 up front upcasts on the CPU, so a full-width CPU copy and the
-device copy are live simultaneously. Staging in the checkpoint's native bf16
-and widening on the device avoids that; bf16 widens to fp32 exactly, so the
-result is bit-identical (verified: transcripts unchanged).
-
-`device_map="xpu"` — the idiomatic fix — fails on this iGPU with an XPU OOM
-while attempting a single 5.75 GiB allocation, despite 16.17 GiB free. That is
-a Level Zero per-allocation ceiling, not a capacity problem.
-
-Implemented as `load_speech_model()` in `hf_transcribe.py`. End-to-end effect
-on a 3-clip run: peak process memory 15.62 → 9.94 GB, lowest free RAM
-2.76 → 8.22 GB.
-
-### D4. Ground-truth WER needs a text normalizer before it means anything
-
-The pilot reports 25.19 % WER against `transcripts_high_german`, identical
-across all three configurations. Inspection shows the figure mixes three very
-different things:
-
-- **Normalization artifacts, not errors.** `achtzig` → `80`. The model emits
-  digits; the reference spells numbers out. Every such case is scored as an
-  error.
-- **Harmless paraphrase.** `welche` → `die`.
-- **Genuine recognition failures.** `mehr Geduld haben` → `mega toll sein`;
-  `die besten Kuchen` → `Bistro-Küchen`.
-
-Add number/punctuation normalization before quoting any WER figure.
-
-Also visible: strong dialect variance. The Bern (`be_*`) clips were near
-perfect while several Aargau (`ag_*`) clips degraded badly. The manifest has
-dialect labels, so WER should be reported per dialect — that is far more
-actionable than a single pooled number.
-
-### D5. SwissDial clips are read sentences, not interview speech
-
-The corpus is read prompts. Spontaneous interview speech has disfluencies,
-overlap, varied distance from the microphone and background noise. Use it for
-regression checks, not for predicting interview accuracy.
-
----
-
-## E. Audio preprocessing — to do, not started
-
-There is no processing of the original recording yet: every engine gets the
-raw file, only decoded and resampled to 16 kHz mono by ffmpeg. Candidates:
-
-- noise reduction / speech enhancement (e.g. DeepFilterNet, ffmpeg `afftdn`/`arnndn`)
-- loudness normalization (ffmpeg `loudnorm`), useful when one speaker is far
-  from the microphone
-- high-pass filtering of rumble and handling noise
-- voice activity detection to skip long silences
-
-Open whether any of this helps. Whisper-family models are trained on noisy
-audio, and enhancement can introduce artefacts that raise WER rather than
-lower it. Decide only after measuring: run the same interview raw and
-preprocessed through `transcribe.py` (and `--speakers`, since diarization may
-react differently) and compare against a checked reference transcript.
-Depends on the checked ground-truth transcripts (see D4/D5).
-
----
-
-## F. LLM backend — move from Ollama to the Unsloth Gemma (done 2026-11-16)
-
-Noted 2026-11-13. On the Mac, the Ollama models (`gemma4:12b`, `qwen3.5:4b`)
-were removed to free disk space. Gemma 4 12B now exists only as the Hugging Face
-`unsloth/gemma-4-12B-it-qat-GGUF` (QAT, smart Q4_0), served by Unsloth Studio
-at `http://127.0.0.1:8888/v1` and listed in `~/.pi/agent/models.json`.
-
-Resolved:
-
-- `interview.py` offers the first of `swift-iq2_xs` (Strata) and
-  `unsloth/gemma-4-12B-it-qat-GGUF` that `models.json` lists; `gemma4:12b`
-  remains the suggestion when neither is listed (Ollama path).
-- `deid_llm.py` resolves the `apiKey` as pi does (`!command`, environment
-  variable name, or literal). The Unsloth entry uses `!command`; the script had
-  sent the command text as the key and got HTTP 401.
-- Unsloth Studio accepts `reasoning_effort: "none"` and the `json_schema`
-  response format.
-- Synthetic interview with `--key`: 117 flags, 114 real names (not in key:
-  "Jürg", "PH", "See"); persons and places 100%, organizations 37/38 (missed
-  "Schulrat"); no dates or occupations flagged. Ollama `gemma4:12b` had 113 real
-  names of 117 and 36/38 organizations. 4.5 min in total on the M4 Pro.
-- README setup, results and timing updated.
-
-Also removed from the Mac's Hugging Face cache on the same day:
-`Flix-AI/flix-swissgerman-full`, `Flurin17/whisper-large-v3-turbo-swiss-german`
-and `openai/whisper-large-v3`. Only `Flurin17/cohere-transcribe-swiss-german`
-is kept for transcription. Anything that loads the others (e.g.
-`benchmark_swissdial.py`) will re-download them on first use.
-
-## G. A smaller LLM for the Mac (to do)
-
-Noted 2026-11-16. With Unsloth Studio holding Gemma 4 12B, memory on the 24 GB
-M4 Pro is under strain during the check. Try a smaller model in Studio, add it
-to `models.json` and `LOCAL_MODELS` in `interview.py`, and compare it on the
-synthetic interview with `--key` against the 12B result above (114 real names of
-117 flags, organizations 37/38) before switching the default.
+- fp16 matched CPU fp32 word for word on 12 SwissDial clips
+  (`benchmarks/fidelity-swissdial-pilot.json`). That shows no gross breakage;
+  it says nothing about long recordings or beam search.
+- The fp32-faster-than-fp16 ordering came from one process under memory
+  pressure. Re-measure with the process isolation now in `fidelity_check.py`.
+- `transcribe.py` imports `diarization` (which imports `torch`) before
+  `hf_transcribe` (which imports `xpu_runtime`). `xpu_runtime` says it must
+  precede `torch`, so the kernel cache may not apply on the main entry point.
+  Unverified.
+- `benchmark_swissdial.py` and `translate.py` have no XPU path.

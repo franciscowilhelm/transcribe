@@ -15,6 +15,8 @@ estimates, good enough to split subtitle cues; span boundaries are exact.
 from __future__ import annotations
 
 import math
+import zlib
+from dataclasses import dataclass
 
 import numpy as np
 import torch
@@ -23,6 +25,43 @@ from hf_transcribe import SAMPLE_RATE, load_speech_model
 
 
 COHERE_MODEL = "Flurin17/cohere-transcribe-swiss-german"
+MAX_NEW_TOKENS = 512
+
+# Thresholds for suspect_reason(). The compression ratio is Whisper's own
+# default; the speaking rate is a guess with headroom (the demo interview runs
+# at ~15 characters per second) and has not been calibrated on real interviews.
+MAX_COMPRESSION_RATIO = 2.4
+MAX_CHARS_PER_SECOND = 30.0
+
+
+@dataclass
+class Suspect:
+    """A stretch of transcript that should be checked against the audio."""
+
+    start: float
+    end: float
+    reason: str
+    text: str
+
+
+def suspect_reason(text: str, seconds: float, truncated: bool = False) -> str | None:
+    """Why ``text`` is implausible for ``seconds`` of audio, or None.
+
+    Catches decoding that ran away: a repetition loop, or far more text than
+    the audio can hold. It cannot catch a wrong guess of plausible length.
+    """
+    if truncated:
+        return f"decoding hit the {MAX_NEW_TOKENS}-token limit without finishing"
+    data = text.encode("utf-8")
+    if data:
+        ratio = len(data) / len(zlib.compress(data))
+        if ratio > MAX_COMPRESSION_RATIO:
+            return f"repetitive text (compression ratio {ratio:.1f})"
+    # The 1 s floor keeps a few words on a very short turn from tripping this.
+    rate = len(text) / max(seconds, 1.0)
+    if rate > MAX_CHARS_PER_SECOND:
+        return f"too much text for the audio ({rate:.0f} characters per second)"
+    return None
 
 
 class CohereTranscriber:
@@ -35,8 +74,14 @@ class CohereTranscriber:
         self.dtype = dtype
         self.processor = AutoProcessor.from_pretrained(model_id)
         self.model = load_speech_model(model_id, device, dtype)
+        # Filled by transcribe_span(); see suspect_reason().
+        self.suspects: list[Suspect] = []
 
     def transcribe(self, audio: np.ndarray, language: str = "de") -> str:
+        return self._generate(audio, language)[0]
+
+    def _generate(self, audio: np.ndarray, language: str) -> tuple[str, bool]:
+        """Text for ``audio``, and whether decoding stopped at the token limit."""
         inputs = self.processor(
             audio, sampling_rate=SAMPLE_RATE, language=language, return_tensors="pt"
         )
@@ -45,14 +90,22 @@ class CohereTranscriber:
         inputs = inputs.to(self.device)
         inputs["input_features"] = inputs["input_features"].to(self.dtype)
         with torch.inference_mode():
-            generated = self.model.generate(**inputs, max_new_tokens=512)
+            generated = self.model.generate(**inputs, max_new_tokens=MAX_NEW_TOKENS)
         text = self.processor.decode(
             generated,
             skip_special_tokens=True,
             audio_chunk_index=audio_chunk_index,
             language=language,
         )
-        return (text[0] if isinstance(text, list) else text).strip()
+        return (text[0] if isinstance(text, list) else text).strip(), self._truncated(generated)
+
+    def _truncated(self, generated: torch.Tensor) -> bool:
+        """True if any generated row ends without an end-of-sequence token."""
+        eos = self.model.generation_config.eos_token_id
+        if eos is None:
+            return False
+        eos_ids = torch.as_tensor([eos] if isinstance(eos, int) else eos, device=generated.device)
+        return not bool(torch.isin(generated, eos_ids).any(dim=-1).all())
 
     def quiet_chunks(self, audio: np.ndarray) -> list[tuple[int, int]]:
         """Sample ranges of at most 35 s, cut at the quietest point near each boundary."""
@@ -72,14 +125,13 @@ class CohereTranscriber:
         span = audio[offset : int(end * SAMPLE_RATE)]
         words: list[tuple[str, float, float]] = []
         for chunk_start, chunk_end in self.quiet_chunks(span):
-            text = self.transcribe(span[chunk_start:chunk_end], language)
-            words.extend(
-                spread_words(
-                    text,
-                    (offset + chunk_start) / SAMPLE_RATE,
-                    (offset + chunk_end) / SAMPLE_RATE,
-                )
-            )
+            text, truncated = self._generate(span[chunk_start:chunk_end], language)
+            chunk_from = (offset + chunk_start) / SAMPLE_RATE
+            chunk_to = (offset + chunk_end) / SAMPLE_RATE
+            reason = suspect_reason(text, chunk_to - chunk_from, truncated)
+            if reason:
+                self.suspects.append(Suspect(chunk_from, chunk_to, reason, text))
+            words.extend(spread_words(text, chunk_from, chunk_to))
         return words
 
 

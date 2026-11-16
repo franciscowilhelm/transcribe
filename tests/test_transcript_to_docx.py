@@ -113,3 +113,34 @@ def test_load_flags_rejects_flags_from_another_transcript(tmp_path):
     ]}), encoding="utf-8")
     with pytest.raises(ValueError, match="does not match"):
         load_flags(path, parse_transcript(SAMPLE))
+
+
+def test_suspect_stretches_are_marked_and_commented(tmp_path):
+    import json
+
+    from docx.enum.text import WD_UNDERLINE
+    from transcript_to_docx import load_suspects
+
+    turns = parse_transcript(SAMPLE)
+    path = tmp_path / "a_transcript.suspects.json"
+    path.write_text(json.dumps({"suspects": [
+        # Text found in the turn: only that text is marked.
+        {"start": 64.0, "end": 66.6, "reason": "repetitive text", "text": "alles klar."},
+        # Text no longer in the transcript: the whole overlapping turn is marked.
+        {"start": 80.0, "end": 90.0, "reason": "too much text", "text": "gelöscht"},
+    ]}), encoding="utf-8")
+
+    suspects = load_suspects(path, turns)
+    assert suspects[1] == [(6, 17, "Mit der Aufnahme vergleichen (01:04–01:06): repetitive text")]
+    assert suspects[2][0][:2] == (0, len(turns[2].text))
+
+    document = build_document(turns, None, {}, timestamps=False, suspects=suspects)
+    wavy = [
+        run.text for paragraph in document.paragraphs for run in paragraph.runs
+        if run.font.underline == WD_UNDERLINE.WAVY
+    ]
+    assert wavy == ["Mit der Aufnahme vergleichen", "alles klar.", turns[2].text]
+    assert [comment.text for comment in document.comments] == [
+        "Mit der Aufnahme vergleichen (01:04–01:06): repetitive text",
+        "Mit der Aufnahme vergleichen (01:20–01:30): too much text",
+    ]

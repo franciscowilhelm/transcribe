@@ -22,7 +22,7 @@ import platform
 import subprocess
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import diarization
@@ -502,6 +502,14 @@ def cohere_speaker_words(
     return words
 
 
+def suspect_warnings(suspects) -> list[str]:
+    """One "listen here" line per stretch the Cohere engine found implausible."""
+    return [
+        f"check {format_timestamp(s.start)[:8]}-{format_timestamp(s.end)[:8]}: {s.reason}"
+        for s in suspects
+    ]
+
+
 def render_speaker_output(
     labelled: list[diarization.Word],
     exclusive,
@@ -686,6 +694,7 @@ def main():
     print(f"Engine: {args.engine} | Model: {model} | Language: {language or 'auto-detect'}")
     started = time.perf_counter()
     warnings: list[str] = []
+    suspects: list = []  # stretches to check against the audio; Cohere only so far
     try:
         audio = decode_audio(input_path)
         if diarize:
@@ -736,6 +745,8 @@ def main():
                 "num_speakers": num_speakers,
                 "speaker_names": speaker_names,
             }
+            if args.engine == "cohere":
+                metadata["suspect_spans"] = [asdict(s) for s in transcriber.suspects]
             suffix, content, warnings = render_speaker_output(
                 labelled, exclusive, regular, args.format, metadata
             )
@@ -750,6 +761,9 @@ def main():
                 language, model,
             )
             count = f"{len(segments)} segments"
+        if args.engine == "cohere":
+            suspects = transcriber.suspects
+            warnings.extend(suspect_warnings(suspects))
     except (RuntimeError, ValueError) as error:
         print(f"Error: {error}", file=sys.stderr)
         raise SystemExit(1) from error
@@ -758,6 +772,14 @@ def main():
     output_path = Path(args.output) if args.output else output_path_for(input_path, suffix)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(content, encoding="utf-8")
+    # Sidecar for transcript_to_docx.py. Rewritten when one is already there,
+    # so a clean rerun does not leave old marks behind.
+    suspects_path = output_path.with_suffix(".suspects.json")
+    if suspects or suspects_path.exists():
+        suspects_path.write_text(
+            json.dumps({"suspects": [asdict(s) for s in suspects]}, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
 
     duration = len(audio) / SAMPLE_RATE
     speed = f" ({duration / elapsed:.1f}x real-time)" if elapsed > 0 else ""

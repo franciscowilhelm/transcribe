@@ -15,6 +15,11 @@ Word by switching that style to Hidden (Format > Font > Hidden).
 
 With ``--flags`` (the ``.flags.json`` written by ``deid_flag.py``) every
 flagged name is highlighted by category, for a reviewer to anonymize.
+
+Stretches where transcription may have run away are set in red with a wavy
+underline and carry a Word comment with the reason. They come from the
+``.suspects.json`` that ``transcribe.py -e cohere`` writes next to the
+transcript; it is picked up automatically, or named with ``--suspects``.
 """
 
 from __future__ import annotations
@@ -29,7 +34,7 @@ from pathlib import Path
 from console import force_utf8
 from docx import Document
 from docx.enum.style import WD_STYLE_TYPE
-from docx.enum.text import WD_COLOR_INDEX
+from docx.enum.text import WD_COLOR_INDEX, WD_UNDERLINE
 from docx.shared import Pt, RGBColor
 
 
@@ -57,8 +62,13 @@ FLAG_HIGHLIGHTS = {
     "ORGANIZATION": (WD_COLOR_INDEX.TURQUOISE, "Organisation"),
 }
 
+SUSPECT_COLOR = RGBColor(0xB0, 0x1E, 0x1E)
+SUSPECT_LABEL = "Mit der Aufnahme vergleichen"
+
 # Flagged spans per turn index: (start, end, category), offsets into Turn.text
 Flags = dict[int, list[tuple[int, int, str]]]
+# Suspect spans per turn index: (start, end, comment), offsets into Turn.text
+Suspects = dict[int, list[tuple[int, int, str]]]
 
 
 @dataclass
@@ -160,18 +170,71 @@ def load_flags(path: Path, turns: list[Turn]) -> Flags:
     return flags
 
 
-def add_flagged_text(paragraph, text: str, spans: list[tuple[int, int, str]]) -> None:
-    position = 0
-    for start, end, category in sorted(spans):
-        if start < position:
+def load_suspects(path: Path, turns: list[Turn]) -> Suspects:
+    """Place the stretches from a transcribe.py .suspects.json in the turns.
+
+    A stretch is matched to the turns it overlaps in time. Where its text is
+    found in such a turn, only that text is marked; otherwise the whole turn
+    is, which also covers a transcript edited since.
+    """
+    with_hours = any(turn.start >= 3600 for turn in turns)
+    suspects: Suspects = {}
+    for item in json.loads(path.read_text(encoding="utf-8"))["suspects"]:
+        start, end, text = item["start"], item["end"], item["text"].strip()
+        comment = (
+            f"{SUSPECT_LABEL} ({format_clock(start, with_hours)}–"
+            f"{format_clock(end, with_hours)}): {item['reason']}"
+        )
+        overlapping = [
+            index for index, turn in enumerate(turns)
+            if min(end, turn.end) - max(start, turn.start) > 0.01 and turn.text
+        ]
+        found = [(i, turns[i].text.find(text)) for i in overlapping if text]
+        found = [(i, at) for i, at in found if at >= 0]
+        if found:
+            for index, at in found:
+                suspects.setdefault(index, []).append((at, at + len(text), comment))
+        else:
+            for index in overlapping:
+                suspects.setdefault(index, []).append((0, len(turns[index].text), comment))
+    return suspects
+
+
+def add_marked_text(
+    document,
+    paragraph,
+    text: str,
+    flag_spans: list[tuple[int, int, str]],
+    suspect_spans: list[tuple[int, int, str]] = (),
+) -> None:
+    """Add ``text`` with flagged names highlighted and suspect stretches marked."""
+    flags: list[tuple[int, int, str]] = []
+    for start, end, category in sorted(flag_spans):
+        if not flags or start >= flags[-1][1]:
+            flags.append((start, end, category))
+    suspect_spans = sorted(suspect_spans)
+
+    cuts = sorted(
+        {0, len(text)}
+        | {edge for start, end, _ in [*flags, *suspect_spans] for edge in (start, end)}
+    )
+    runs_by_suspect: dict[int, list] = {}
+    for start, end in zip(cuts, cuts[1:]):
+        if start < 0 or end > len(text) or start == end:
             continue
-        if start > position:
-            paragraph.add_run(text[position:start])
         run = paragraph.add_run(text[start:end])
-        run.font.highlight_color = FLAG_HIGHLIGHTS[category][0]
-        position = end
-    if position < len(text):
-        paragraph.add_run(text[position:])
+        for flag_start, flag_end, category in flags:
+            if flag_start <= start and end <= flag_end:
+                run.font.highlight_color = FLAG_HIGHLIGHTS[category][0]
+        for number, (suspect_start, suspect_end, _) in enumerate(suspect_spans):
+            if suspect_start <= start and end <= suspect_end:
+                run.font.color.rgb = SUSPECT_COLOR
+                run.font.underline = WD_UNDERLINE.WAVY
+                runs_by_suspect.setdefault(number, []).append(run)
+    for number, runs in runs_by_suspect.items():
+        document.add_comment(
+            runs, text=suspect_spans[number][2], author="transcribe.py", initials="T"
+        )
 
 
 def build_document(
@@ -180,6 +243,7 @@ def build_document(
     speaker_names: dict[str, str],
     timestamps: bool,
     flags: Flags | None = None,
+    suspects: Suspects | None = None,
 ):
     document = Document()
     add_styles(document)
@@ -190,6 +254,12 @@ def build_document(
         for color, label in FLAG_HIGHLIGHTS.values():
             legend.add_run(label).font.highlight_color = color
             legend.add_run(" ")
+    if suspects:
+        legend = document.add_paragraph("Automatisch markiert: ")
+        run = legend.add_run(SUSPECT_LABEL)
+        run.font.color.rgb = SUSPECT_COLOR
+        run.font.underline = WD_UNDERLINE.WAVY
+        legend.add_run(" (Grund im Kommentar)")
 
     with_hours = any(turn.start >= 3600 for turn in turns)
     order = list(dict.fromkeys(turn.speaker for turn in turns))
@@ -208,7 +278,10 @@ def build_document(
             paragraph.add_run(
                 f"{format_clock(turn.start, with_hours)}\u2003\u2003", style=TIMESTAMP_STYLE
             )
-        add_flagged_text(paragraph, turn.text, (flags or {}).get(index, []))
+        add_marked_text(
+            document, paragraph, turn.text,
+            (flags or {}).get(index, []), (suspects or {}).get(index, []),
+        )
     return document
 
 
@@ -237,13 +310,25 @@ def main() -> int:
         "--flags", type=Path,
         help="Highlight the names flagged in this deid_flag.py .flags.json",
     )
+    parser.add_argument(
+        "--suspects", type=Path,
+        help=(
+            "Mark the stretches listed in this transcribe.py .suspects.json "
+            "(default: the one next to the input, if there is one)"
+        ),
+    )
     force_utf8()  # before argparse, which prints help and errors
     args = parser.parse_args()
+    suspects_path = args.suspects or args.input.with_suffix(".suspects.json")
 
     try:
         speaker_names = parse_speaker_names(args.speaker_name)
         turns = parse_transcript(args.input.read_text(encoding="utf-8"))
         flags = load_flags(args.flags, turns) if args.flags else None
+        suspects = (
+            load_suspects(suspects_path, turns)
+            if args.suspects or suspects_path.is_file() else None
+        )
     except (OSError, ValueError, KeyError) as error:
         parser.error(str(error))
     if not turns:
@@ -252,11 +337,14 @@ def main() -> int:
     output = args.output or args.input.with_suffix(".docx")
     title = args.input.stem if args.title is None else args.title
     document = build_document(
-        turns, title or None, speaker_names, not args.no_timestamps, flags
+        turns, title or None, speaker_names, not args.no_timestamps, flags, suspects
     )
     document.save(output)
     speakers = len({turn.speaker for turn in turns})
     print(f"✓ {len(turns)} turns, {speakers} speakers → {output}")
+    if suspects:
+        marked = sum(len(spans) for spans in suspects.values())
+        print(f"! Marked to check against the audio: {marked} ({suspects_path.name})")
     return 0
 
 
