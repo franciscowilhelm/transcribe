@@ -97,9 +97,13 @@ def test_read_dotenv_ignores_comments_and_strips_quotes(tmp_path):
 def test_default_llm_prefers_the_first_local_model_listed(monkeypatch):
     import deid_llm
 
-    listed = {"unsloth/gemma-4-12B-it-qat-GGUF"}
+    nemotron = "unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF:UD-Q4_K_XL"
+    listed = {nemotron, "unsloth/gemma-4-12B-it-qat-GGUF"}
     monkeypatch.setattr(deid_llm, "resolve_model", lambda m: {"model": m} if m in listed else None)
-    assert interview.default_llm() == "unsloth/gemma-4-12B-it-qat-GGUF"
+    assert interview.default_llm() == nemotron  # Gemma is no longer a default
+    listed.discard(nemotron)
+    assert interview.default_llm() is None
+    listed.add(nemotron)
     listed.add("swift-iq2_xs")
     assert interview.default_llm() == "swift-iq2_xs"
     listed.clear()

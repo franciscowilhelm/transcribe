@@ -10,7 +10,8 @@ leave it.
 Two servers are supported and picked by the model name in ``--llm``:
 
 - A model listed in pi's ``models.json`` (``swift-iq2_xs`` on the Strata
-  llama.cpp server, or ``unsloth/gemma-4-12B-it-qat-GGUF`` in Unsloth Studio)
+  llama.cpp server, or ``unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF:UD-Q4_K_XL``
+  in Unsloth Studio)
   is asked over the OpenAI-compatible ``/chat/completions`` endpoint, using
   the endpoint, key and output cap already configured for pi.
 - Any other name goes to a local Ollama server, as before.
@@ -45,6 +46,11 @@ VERDICTS = ("name", "not_name", "unsure")
 PI_MODELS_PATH = Path.home() / ".pi" / "agent" / "models.json"
 STRATA_MODEL = "swift-iq2_xs"
 OPENAI_API = "openai-completions"
+# Sampling a model's vendor recommends (NVIDIA: temperature 1.0 and top_p 0.95 for
+# Nemotron E4B, with reasoning on or off). Other models are asked at temperature 0.
+MODEL_SAMPLING = {
+    "unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF:UD-Q4_K_XL": {"temperature": 1.0, "top_p": 0.95},
+}
 
 SYSTEM_PROMPT = """\
 Du prüfst Markierungen in einem transkribierten Forschungsinterview über berufliche \
@@ -184,6 +190,7 @@ def strata_request_body(
         "max_tokens": max_tokens,
         "stream": False,
     }
+    body.update(MODEL_SAMPLING.get(model, {}))
     if not think:
         body["reasoning_effort"] = "none"
     return body

@@ -15,7 +15,8 @@ layers and keeps everything any layer finds:
 With ``--llm`` a local LLM then drops the flags that are clearly not names,
 such as job titles and generic nouns (see ``deid_llm.py``). The model name picks
 the server: a model listed in pi's ``models.json`` (e.g. ``swift-iq2_xs`` on
-Strata, or ``unsloth/gemma-4-12B-it-qat-GGUF`` in Unsloth Studio) is asked over
+Strata, or ``unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF:UD-Q4_K_XL`` in Unsloth
+Studio) is asked over
 its OpenAI-compatible endpoint, any other name goes to a
 local Ollama server.
 
@@ -370,7 +371,8 @@ def main() -> int:
     parser.add_argument(
         "--llm", metavar="MODEL",
         help="Local LLM that drops flags that are clearly not names: a pi models.json "
-             "model (e.g. unsloth/gemma-4-12B-it-qat-GGUF in Unsloth Studio, swift-iq2_xs "
+             "model (e.g. unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF:UD-Q4_K_XL in Unsloth "
+             "Studio, swift-iq2_xs "
              "on Strata), or an Ollama model (e.g. gemma4:12b)",
     )
     parser.add_argument(

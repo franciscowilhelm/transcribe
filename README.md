@@ -564,8 +564,12 @@ is 100% everywhere but only about 60% of the flags are names.
 needs nothing installed for this script: it reads the endpoint, API key and output
 cap from that file and asks the server that is already running. `swift-iq2_xs` is
 the Strata server on the Windows GPU machine; on the Mac it is
-`unsloth/gemma-4-12B-it-qat-GGUF` in Unsloth Studio (start Studio with the model
-loaded first; it serves `http://127.0.0.1:8888/v1`). The `apiKey` is read as pi
+`unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF:UD-Q4_K_XL` in Unsloth Studio (start
+Studio with the model loaded first; it serves `http://127.0.0.1:8888/v1`). It
+replaces Gemma 4 12B as the Mac default because it is a 4B-class model with a much
+smaller memory footprint; its results on the synthetic interview are not measured
+yet (see `mds/OPEN_POINTS.md`, E2). Gemma stays listed in `models.json` and still
+works with `--llm unsloth/gemma-4-12B-it-qat-GGUF`. The `apiKey` is read as pi
 reads it: `!command` runs the command and uses its output, the name of a set
 environment variable uses that variable, anything else is the key itself.
 `interview.py` offers the first of these two models that `models.json` lists.

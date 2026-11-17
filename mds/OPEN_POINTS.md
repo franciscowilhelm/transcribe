@@ -192,8 +192,8 @@ differently), against the reference transcript.
 ## D. De-identification LLM
 
 Done on 2026-11-16: `interview.py` offers the first of `swift-iq2_xs` (Strata)
-and `unsloth/gemma-4-12B-it-qat-GGUF` (Unsloth Studio,
-`http://127.0.0.1:8888/v1`) listed in `~/.pi/agent/models.json`, with Ollama
+and the Unsloth Studio model (`http://127.0.0.1:8888/v1`; first
+`unsloth/gemma-4-12B-it-qat-GGUF`, since E2 the Nemotron E4B) listed in `~/.pi/agent/models.json`, with Ollama
 `gemma4:12b` as the suggestion when neither is listed. `deid_llm.py` resolves
 `apiKey` as pi does. Results are in the README. The open follow-up is
 Mac-specific; see E2.
@@ -214,10 +214,18 @@ MPS, and nothing on long recordings. Needs B4.
 ### E2. A smaller LLM for the 24 GB Mac — to do
 
 With Unsloth Studio holding Gemma 4 12B, memory is under strain during the
-check. Try a smaller model in Studio, add it to `models.json` and
-`LOCAL_MODELS` in `interview.py`, and compare on the synthetic interview with
-`--key` before switching the default. Baseline with the 12B: 117 flags, 114
-real names, persons and places 100 %, organizations 37/38, 4.5 min in total.
+check. **Set up 2026-11-16, not yet tested:** `unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF:UD-Q4_K_XL`
+is in `models.json` and is now the Mac default in `LOCAL_MODELS`
+(`interview.py`); Gemma is no longer offered but still works with `--llm`. The
+requests use NVIDIA's recommended sampling for this model (`temperature 1.0`,
+`top_p 0.95`, `MODEL_SAMPLING` in `deid_llm.py`); other models stay at
+`temperature 0`. Verdicts at temperature 1 can differ between runs, so repeat the
+test run once to see how much.
+
+Still to do: run it on the synthetic interview with `--key` and compare with the
+12B baseline (117 flags, 114 real names, persons and places 100 %, organizations
+37/38, 4.5 min in total), and note Studio's memory with the model loaded. If it
+falls short, put Gemma back first in `LOCAL_MODELS`.
 
 ### E3. Notes
 

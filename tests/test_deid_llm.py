@@ -135,6 +135,14 @@ def test_strata_body_constraints_the_answer_and_caps_reasoning_by_default():
     )
 
 
+def test_strata_body_uses_the_vendor_sampling_for_nemotron_only():
+    nemotron = "unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF:UD-Q4_K_XL"
+    body = strata_request_body(nemotron, "sys", "prompt", think=False, max_tokens=4096)
+    assert body["temperature"] == 1.0 and body["top_p"] == 0.95
+    other = strata_request_body("swift-iq2_xs", "sys", "prompt", think=False, max_tokens=4096)
+    assert other["temperature"] == 0 and "top_p" not in other
+
+
 def test_make_ask_picks_models_json_models_and_falls_back_to_ollama(tmp_path, monkeypatch):
     seen = []
     monkeypatch.setattr(deid_llm, "PI_MODELS_PATH", models_file(tmp_path))

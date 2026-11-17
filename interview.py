@@ -28,8 +28,10 @@ HERE = Path(__file__).resolve().parent
 TRANSCRIPT_SUFFIX = "_transcript.txt"
 DEFAULT_SPEAKER_NAMES = {"SPEAKER_00": "Interviewerin", "SPEAKER_01": "Befragte"}
 # Local servers pi may list in models.json, in order of preference: Strata on the
-# GPU box, Unsloth Studio on the Mac. The first one listed is the default.
-LOCAL_MODELS = ("swift-iq2_xs", "unsloth/gemma-4-12B-it-qat-GGUF")
+# GPU box, Unsloth Studio (Nemotron 3.5 Bolt E4B, small enough for the 24 GB Mac)
+# otherwise. The first one listed is the default. Gemma 4 12B in Studio still
+# works with --llm; it is no longer offered.
+LOCAL_MODELS = ("swift-iq2_xs", "unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF:UD-Q4_K_XL")
 OLLAMA_MODEL = "gemma4:12b"
 SAMPLE_TURNS = 2
 SAMPLE_CHARS = 110
