@@ -14,7 +14,8 @@ Part II holds points tied to one backend.
   dialect-to-Standard-German normalization. Consequences are in B1.
 - **Production path.** `interview.py` defaults to `-e cohere --speakers`
   (`Flurin17/cohere-transcribe-swiss-german`, one transcription per diarized
-  speaker turn). `transcribe.py` alone defaults to `-e hf`
+  speaker turn), diarized by Nemotron on the Mac and pyannote on Windows
+  (decided 2026-11-23 by a blind listening test; see the README). `transcribe.py` alone defaults to `-e hf`
   (`Flurin17/whisper-large-v3-turbo-swiss-german`).
 - **Model choice** between those two is being made by students reviewing 5-min
   transcripts, not by benchmark WER.
@@ -89,8 +90,11 @@ fires when the limit is forced down to 5.
 
 Still open:
 
-- No real loop has been observed or reproduced, so the detector is untested on
-  the failure it is for. The 30 characters-per-second threshold is a guess and
+- First real loop seen on 2026-11-23: the demo interview with pyannote turns
+  (`compare_setups.py`, mlx-audio 0.6.7 environment) decoded "den Rektor der
+  Schweiz" over and over at 2:36–2:54 until the 512-token limit. The detector
+  flagged it. The same audio did not loop in earlier runs, so it depends on
+  where the span starts and how it is chunked. The 30 characters-per-second threshold is a guess and
   needs a look at real interviews.
 - It cannot catch a wrong guess of plausible length, which is the short-turn
   case in A5 ("werden." came back for a 0.3 s slice of the demo).

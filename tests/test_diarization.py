@@ -1,5 +1,8 @@
 import pytest
 
+import numpy as np
+
+import diarization
 from diarization import (
     Interval,
     Turn,
@@ -10,6 +13,7 @@ from diarization import (
     format_timestamp,
     merge_turns,
     parse_speaker_names,
+    probability_intervals,
     render_srt,
     render_vtt,
 )
@@ -214,3 +218,47 @@ def test_no_warning_without_nvidia_gpu(monkeypatch, capsys):
     monkeypatch.setattr(hf_transcribe.shutil, "which", lambda name: None)
     choose_diarization_device("auto")
     assert capsys.readouterr().out == ""
+
+
+def spans(intervals):
+    return [(round(i.start, 2), round(i.end, 2), i.speaker) for i in intervals]
+
+
+def test_probability_intervals_split_overlap_by_the_more_probable_speaker():
+    # 10 frames of 0.1 s: slot 0 speaks in frames 0-5, slot 2 in frames 4-9
+    probabilities = np.zeros((10, 4))
+    probabilities[0:6, 0] = [0.9, 0.9, 0.9, 0.9, 0.8, 0.6]
+    probabilities[4:10, 2] = [0.7, 0.9, 0.9, 0.9, 0.9, 0.9]
+
+    exclusive, regular = probability_intervals(probabilities, 0.1)
+
+    assert spans(regular) == [(0.0, 0.6, "SLOT_0"), (0.4, 1.0, "SLOT_2")]
+    assert spans(exclusive) == [(0.0, 0.5, "SLOT_0"), (0.5, 1.0, "SLOT_2")]
+
+
+def test_probability_intervals_leave_silence_out_and_keep_the_longest_speakers():
+    probabilities = np.zeros((12, 3))
+    probabilities[0:4, 1] = 0.9
+    probabilities[6:11, 0] = 0.9
+    probabilities[11:12, 2] = 0.9  # a blip in a third slot
+
+    exclusive, _ = probability_intervals(probabilities, 0.1, num_speakers=2)
+    assert spans(exclusive) == [(0.0, 0.4, "SLOT_1"), (0.6, 1.1, "SLOT_0")]
+
+    exclusive, _ = probability_intervals(probabilities, 0.1)
+    assert [i.speaker for i in exclusive] == ["SLOT_1", "SLOT_0", "SLOT_2"]
+
+    assert probability_intervals(np.zeros((0, 3)), 0.1) == ([], [])
+
+
+def test_run_diarization_dispatches_and_renames_speakers(monkeypatch):
+    found = ([Interval(1.0, 2.0, "SLOT_3"), Interval(0.0, 1.0, "SLOT_5")], [])
+    monkeypatch.setattr(diarization, "run_nemotron", lambda audio, speakers: found)
+
+    exclusive, _ = diarization.run_diarization(np.zeros(16), 2, "cpu", "nemotron")
+
+    assert [i.speaker for i in sorted(exclusive, key=lambda i: i.start)] == [
+        "SPEAKER_00", "SPEAKER_01",
+    ]
+    with pytest.raises(ValueError):
+        diarization.run_diarization(np.zeros(16), 2, "cpu", "other")

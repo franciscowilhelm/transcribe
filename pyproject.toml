@@ -9,7 +9,8 @@ requires-python = ">=3.13,<3.14"
 dependencies = [
     "de-core-news-sm",
     # MLX is Apple-silicon only; keep it off Windows/Linux resolutions.
-    "mlx-audio[stt]>=0.4.6; sys_platform == 'darwin'",
+    # 0.6.7 is the first version checked to hold Nemotron 3 Diarization (--diarizer nemotron).
+    "mlx-audio[stt]>=0.6.7; sys_platform == 'darwin'",
     "pyannote-audio>=4,<5",
     "python-pptx>=1.0.2",
     "pywhispercpp>=1.4.1",
@@ -77,6 +78,7 @@ override-dependencies = [
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+testpaths = ["tests"]
 
 [dependency-groups]
 dev = [

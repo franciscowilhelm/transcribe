@@ -1,6 +1,17 @@
 import pytest
 
-from cohere_engine import Suspect, speaker_spans, spread_words, suspect_reason
+import numpy as np
+
+from cohere_engine import (
+    Suspect,
+    bridge_interjections,
+    is_backchannel,
+    mute_audio,
+    place_interjections,
+    speaker_spans,
+    spread_words,
+    suspect_reason,
+)
 from diarization import Interval
 
 
@@ -55,3 +66,71 @@ def test_suspect_warnings_name_the_time_range():
     lines = suspect_warnings([Suspect(723.4, 758.0, "repetitive text", "und dann")])
 
     assert lines == ["check 00:12:03-00:12:38: repetitive text"]
+
+
+def test_bridge_interjections_keeps_the_talk_around_a_short_turn_in_one_piece():
+    spans = [
+        (0.0, 10.0, "A"),
+        (10.2, 10.6, "B"),  # "Mhm."
+        (10.8, 20.0, "A"),
+        (20.1, 20.5, "B"),  # another one in the same talk
+        (20.7, 30.0, "A"),
+        (31.0, 40.0, "B"),  # a real answer
+    ]
+
+    result = bridge_interjections(spans)
+
+    assert [(s.start, s.end, s.speaker, s.interjection) for s in result] == [
+        (0.0, 30.0, "A", False),
+        (10.2, 10.6, "B", True),
+        (20.1, 20.5, "B", True),
+        (31.0, 40.0, "B", False),
+    ]
+    assert result[0].mute == [(10.2, 10.6), (20.1, 20.5)]
+
+
+def test_bridge_interjections_leaves_turn_changes_and_long_turns_alone():
+    # A short turn that hands over to its own speaker is not an interjection
+    handover = [(0.0, 5.0, "A"), (5.2, 5.8, "B"), (6.0, 9.0, "B")]
+    # A turn over the length limit is a turn of its own
+    answer = [(0.0, 5.0, "A"), (5.2, 6.5, "B"), (6.7, 9.0, "A")]
+    # The talk resumes too late
+    pause = [(0.0, 5.0, "A"), (5.2, 5.6, "B"), (9.0, 12.0, "A")]
+    for spans in (handover, answer, pause):
+        result = bridge_interjections(spans)
+        assert [(s.start, s.end, s.speaker) for s in result] == spans
+        assert not any(s.mute or s.interjection for s in result)
+
+
+def test_mute_audio_silences_the_stretch_with_soft_edges():
+    samples = np.ones(16000, dtype=np.float32)  # 1 s starting at 10 s
+    muted = mute_audio(samples, [(10.25, 10.5)], offset=10.0)
+
+    assert muted.dtype == np.float32
+    assert np.all(muted[4000:8000] == 0.0)
+    assert muted[0] == 1.0 and muted[-1] == 1.0
+    assert 0.0 < muted[3950] < 1.0  # fades in the 10 ms before the stretch
+    assert mute_audio(samples, [], 10.0) is samples
+    assert np.all(samples == 1.0)  # the input is left untouched
+
+
+def test_is_backchannel():
+    assert is_backchannel("Mhm.")
+    assert is_backchannel("Ja, okay, verstanden.")
+    assert is_backchannel("")
+    assert not is_backchannel("Tschüss.")
+    assert not is_backchannel("Ist bitte nicht das.")
+
+
+def test_place_interjections_moves_them_to_the_nearest_sentence_end():
+    host = [(w, float(i), i + 1.0) for i, w in enumerate(
+        "Das macht mehr Sinn. Ich habe die Schule, dann die Lehre gemacht".split()
+    )]
+    mhm = [("Mhm.", 2.5, 2.9)]  # estimated between "mehr" and "Sinn."
+    ja = [("Ja.", 6.2, 6.5)]  # estimated after "die": the comma after "Schule," is nearer
+    placed = place_interjections(host, [mhm, ja])
+    assert " ".join(word[0] for _, word in placed) == (
+        "Das macht mehr Sinn. Mhm. Ich habe die Schule, Ja. dann die Lehre gemacht"
+    )
+    assert [source for source, _ in placed].count(-1) == len(host)
+    assert place_interjections(host, [[]]) == [(-1, w) for w in host]

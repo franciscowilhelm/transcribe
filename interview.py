@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import platform
 import shlex
 import subprocess
 import sys
@@ -45,6 +46,7 @@ class Plan:
     transcripts: list[Path] = field(default_factory=list)  # every transcript, in order
     engine: str = "cohere"
     speakers: str = "2"
+    diarizer: str = field(default_factory=lambda: default_diarizer())
     language: str = "de"
     device: str = "auto"
     flag_names: bool = True
@@ -56,6 +58,12 @@ class Plan:
     word: bool = True
     no_timestamps: bool = False
     speaker_names: dict[Path, dict[str, str]] = field(default_factory=dict)
+
+
+def default_diarizer() -> str:
+    """Same as ``diarization.DEFAULT_DIARIZER``, without importing torch for the wizard."""
+    apple_silicon = sys.platform == "darwin" and platform.machine() == "arm64"
+    return "nemotron" if apple_silicon else "pyannote"
 
 
 def script(name: str) -> list[str]:
@@ -77,6 +85,7 @@ def transcribe_command(plan: Plan, audio: Path) -> list[str]:
     command = script("transcribe.py") + [
         str(audio), "-e", plan.engine, "--speakers", plan.speakers, "-l", plan.language,
     ]
+    command += ["--diarizer", plan.diarizer]
     if plan.device != "auto":
         command += ["-d", plan.device]
     return command
@@ -323,12 +332,18 @@ def main() -> int:
     force_utf8()
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--dry-run", action="store_true", help="Print the commands, run nothing")
+    parser.add_argument(
+        "--diarizer", choices=["pyannote", "nemotron"], default=default_diarizer(),
+        help="Speaker model for transcription (default: nemotron on Apple Silicon, "
+        "pyannote elsewhere)",
+    )
     args = parser.parse_args()
 
     import questionary as q
 
     try:
         plan = ask_plan(q, ask_files(q))
+        plan.diarizer = args.diarizer
         if not (plan.audio or plan.flag_names or plan.word):
             print("Nothing to do.")
             return 0

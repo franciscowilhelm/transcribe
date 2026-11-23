@@ -60,11 +60,14 @@ and the other options.
 | `transcript_to_docx.py` | Speaker-labelled `.txt` transcript to a formatted Word document | — |
 | `deid_flag.py` | Flag person, place and organization names for de-identification | CPU |
 | `extract_speaker.py` | One speaker's turns from transcript Word documents, as a TSV table | — |
+| `compare_setups.py` | Transcribe interviews with each speaker setup and score them against corrected transcripts | MPS (Nemotron needs Apple Silicon) |
+| `listening_list.py` | Blind listening list of spots where two setups disagree, and its tally | — |
+| `speaker_switch_eval.py` | Raw against corrected transcript: errors at speaker changes, counts only | — |
 | `extract_pptx.py` | Pull text out of PowerPoint decks | — |
 | `fidelity_check.py` | Backend/precision comparison harness | CPU, **XPU** |
 | `benchmark_swissdial.py` | Swiss German model WER benchmark (Whisper and Cohere) | MPS, CUDA |
 | `hf_transcribe.py` | Hugging Face backend library (imported, not run) | — |
-| `diarization.py` | pyannote speaker labelling for `--speakers` (imported, not run) | — |
+| `diarization.py` | Speaker labelling for `--speakers`: pyannote or Nemotron (imported, not run) | — |
 | `cohere_engine.py` | Cohere Transcribe engine for `-e cohere` (imported, not run) | — |
 | `granite_engine.py` | Granite Speech Plus engine for `-e granite` (imported, not run) | — |
 | `xpu_runtime.py` | Persistent Intel GPU kernel cache (imported, not run) | — |
@@ -243,11 +246,31 @@ Eine Art wie man sich vorstellen kann, was Arbeit eigentlich für eine Rolle spi
 - Cohere Transcribe is not a Whisper derivative and emits no timestamps, so times
   come from the audio it is given: with `--speakers`, every diarized speaker turn
   is transcribed on its own, so speakers and turn boundaries come straight from
-  pyannote; without, the audio is cut at the quietest point near every 35 s.
+  the diarizer; without, the audio is cut at the quietest point near every 35 s.
   Word times inside a turn or chunk are spread by word length. That is good
   enough to split subtitle cues, but not for word-exact timing.
 - Transcribing turn by turn picks up short backchannels ("Mhm.", "Ja.") as their
-  own turns. Very short turns occasionally come back as a guessed word or two.
+  own turns. Very short turns occasionally come back as a guessed word or two
+  (laughter as "Amen.", a cut sentence as "nicht."). A turn of at most one second
+  whose text is anything other than listener words ("Mhm", "Ja", "Genau", "Okay"
+  and the like) is flagged like runaway decoding below, so it is marked in the
+  Word document.
+- `--bridge-interjections` (experimental, off by default) transcribes a speaker's
+  talk in one piece across another speaker's turn of at most one second, with that
+  turn silenced, and transcribes the short turn on its own. On three interview
+  excerpts it reduced errors at speaker changes and words under the wrong speaker.
+  In one excerpt it also changed words far from any interjection: listening showed
+  that most of the words it added ("also", "so", restarts) are spoken and missing
+  from the corrected transcript, but it also dropped spoken words elsewhere
+  ("wie auch immer", "irgendwie so"). Those far-off changes come from where the
+  35 s decoding chunks fall inside a long turn: shifting a turn's start by 2 s
+  changes which fillers the model writes out, with or without bridging.
+- Shorter decoding chunks do not help. With 20 s or 15 s instead of the
+  processor's 35 s, the same three excerpts came out 2–5 points worse in word
+  error rate with every diarizer setup: each extra chunk edge is another place
+  where words get lost (one 15 s cut dropped 15 words in a row), and the model
+  rewords more ("hat man" for "man hat"). Fillers such as "wie auch immer" were
+  still dropped at times.
 - Runaway decoding is reported, not repaired. A chunk or turn is flagged when
   decoding hits the 512-token limit, when the text is repetitive (compression
   ratio above 2.4), or when it holds more than 30 characters per second of audio.
@@ -438,15 +461,17 @@ anything. See sections B and G of [mds/OPEN_POINTS.md](mds/OPEN_POINTS.md).
 
 ## Speaker labels
 
-`--speakers N` (or `--speakers auto`) runs the local pyannote Community-1 pipeline
-alongside any engine and labels every word with a speaker. Words are grouped into
-speaker turns:
+`--speakers N` (or `--speakers auto`) runs a local diarizer alongside any engine
+and labels every word with a speaker. On Apple Silicon that is NVIDIA Nemotron 3
+Diarization (see below); elsewhere it is pyannote Community-1. `--diarizer
+pyannote` or `--diarizer nemotron` picks one. Words are grouped into speaker
+turns:
 
 ```
 [00:01:04.640 --> 00:01:06.620] SPEAKER_01: Nein, alles klar,
 ```
 
-Before the first run:
+Before the first run with pyannote (Nemotron needs no token):
 
 1. Accept the access conditions for
    [pyannote/speaker-diarization-community-1](https://huggingface.co/pyannote/speaker-diarization-community-1).
@@ -475,6 +500,46 @@ them `inferred_speaker`.
 
 Diarization runs on CUDA or MPS. **On the Intel box it runs on CPU**; pyannote has no
 XPU path here. `-e cpp --speakers` switches whisper.cpp to word-level output.
+
+### Nemotron, the default diarizer on Apple Silicon
+
+On Apple Silicon, `--speakers` uses
+[NVIDIA Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization),
+run through MLX from
+[mlx-community/Nemotron-3-Diarization](https://huggingface.co/mlx-community/Nemotron-3-Diarization)
+(about 200 MB, downloaded on first use, no token needed). Other machines keep
+pyannote: Nemotron's NVIDIA version runs through NeMo, which is not wired in here.
+To use pyannote on the Mac:
+
+```bash
+uv run transcribe.py interview.m4a -e cohere --speakers 2 --diarizer pyannote
+uv run interview.py --diarizer pyannote
+```
+
+The model gives a probability for each of up to eight speaker slots every 10 ms. A
+slot counts as speaking above 0.5. Where two speak at once, the more probable one
+gets the stretch; the overlap is still recorded in the JSON output. With
+`--speakers N`, only the N slots that speak longest are kept, so `--speakers 2`
+drops a stray third voice instead of labelling it. The model card names no German
+in its training data, and long recordings are processed in 30 s windows with a
+speaker memory, so check an hour-long interview for speakers swapping labels.
+
+Why it is the default (2026-11-23, three interviews, 155 min, one of them a phone
+call with a quieter interviewee):
+
+- In a blind listening test of spots where the two disagreed
+  (`listening_list.py`), Nemotron's version was right at 24 spots and pyannote's
+  at 10; at the 9 spots where they gave words to different speakers, Nemotron was
+  right every time. That held for the phone interview too (8 to 2).
+- Against the corrected transcripts it put half as many words under the wrong
+  speaker (60 against 118), missed 5 speaker changes instead of 16, and found 21
+  of 24 short turns instead of 14.
+- It diarizes an hour in about 6 s, against about 2.5 min for pyannote.
+
+Its word error rate against the corrected transcripts was higher (10.9 % against
+7.7 %). Those transcripts were edited from pyannote output, though, and the
+listening test showed they kept pyannote's errors at many of the spots where they
+agree with it.
 
 ### Word document
 
@@ -515,6 +580,103 @@ uv run extract_speaker.py interview1.docx interview2.docx -o interviewerin.tsv
 case-insensitive), `--min-words` changes the minimum length, and without `-o` the
 table goes to the terminal. Hyphenated words like "Excel-Tabelle" count as one
 word. The time column stays empty for documents written with `--no-timestamps`.
+
+### Measuring errors at speaker changes
+
+`speaker_switch_eval.py` compares a raw transcript with its corrected version, both
+as Word documents from `transcript_to_docx.py` or as `--speakers` `.txt` files. It
+prints only counts and rates, never transcript text or speaker names, so the output
+can be shared when the interviews cannot.
+
+```bash
+uv run speaker_switch_eval.py interview_raw.docx interview_corrected.docx
+```
+
+It reports the word error rate overall and by distance to the nearest speaker
+change, how many correctly heard words sit under the wrong speaker, how many
+speaker changes are in the same place, shifted, missing or added, and what became
+of turns of three words or fewer. `--near` sets how many words on either side of a
+change count as near it (default 5), `--short` the short-turn length, and
+`--json FILE` saves the numbers, for example to compare two diarization setups
+against the same corrected transcript.
+
+Words are compared lowercased, without punctuation and with `ß` as `ss`. Numbers
+are not folded (`80` against `achtzig` is an error), and names replaced during
+anonymization count as errors too, so compare versions from before that step. A
+reference made by correcting the raw transcript leans towards that transcript:
+errors nobody noticed are not counted.
+
+### Comparing speaker setups on whole interviews
+
+`compare_setups.py` transcribes each interview in a folder with several speaker
+setups and scores every result against the interview's corrected Word document.
+Put the audio and the corrected documents in one folder, paired by name
+(`NB01.m4a` with `NB01.docx` or `NB01 korrigiert.docx`). `ba_testing/` is
+git-ignored, so a folder inside it stays out of the repository:
+
+```bash
+uv run compare_setups.py ba_testing/full
+```
+
+The setups are `pyannote`, `pyannote+bridge`, `nemotron`, `nemotron+bridge`
+(`--bridge-interjections`) and `none` (no diarization). `--setups nemotron
+pyannote` runs only some of them. Each diarizer runs once per interview and is
+shared by its two setups. Plan for several minutes per setup and audio hour on
+the M4 Pro. Finished setups are skipped on a rerun, so an interrupted run
+continues where it stopped. `--score-only` rescores without transcribing, for
+example after fixing a corrected document, and `--force` transcribes again.
+
+Everything goes to `FOLDER/comparison/`:
+
+- `summary.md` and `summary.csv`: one row per interview and setup, then totals
+  per setup over all interviews. They cover word error rate (overall, near speaker
+  changes, away from them), words under the wrong speaker, speaker changes found,
+  shifted, missing or extra, short turns found, lost and inserted stretches,
+  flagged short turns, and run time. Counts only, no transcript text. `summary.md`
+  ends with a key to the columns.
+- `<interview>/<setup>_transcript.txt`, with `.json` and `.suspects.json`: the raw
+  transcripts. Turn one into a Word document to listen to a passage:
+  `uv run transcript_to_docx.py ba_testing/full/comparison/NB01/nemotron_transcript.txt`.
+- `<interview>/diarization_<diarizer>.json` and `timings.json`: the cached speaker
+  turns and the run times.
+
+Each raw transcript is cut to the stretch it shares with the correction, so small
+talk that was recorded but not corrected does not count (the `trimmed raw`
+column). The caveats of `speaker_switch_eval.py` apply: the corrected transcripts
+lean towards the raw transcript they were edited from, and spoken fillers nobody
+typed count against the setups that hear them.
+
+#### Listening to where two setups disagree
+
+The corrected transcripts were edited from one raw transcript, so word error
+rates favour the setup that produced it. To decide between two setups without
+that bias, listen to the places where they disagree. `listening_list.py` lists
+them blind: which setup's version is A and which is B is drawn at random for each
+spot, and the corrected text is not shown.
+
+```bash
+uv run listening_list.py make ba_testing/full
+```
+
+This writes `comparison/listening_list.docx` (with its key in
+`listening_list.key.json`). Per interview it lists every spot where the two
+setups give words to different speakers, plus 25 spots drawn at random where they
+wrote different words. Spots that differ only in fillers ("Mhm", "also", "ja") are
+left out unless you pass `--fillers`. Each spot has the time to listen from (an
+estimate; the spot can come up to about 15 s later) and versions A and B, with the
+differing words in bold and `[speaker]` at every change. Write A, B, `beide`
+(both right) or `keine` (neither) in the "Gehört" column, save, then:
+
+```bash
+uv run listening_list.py tally ba_testing/full
+```
+
+For each interview and overall, the tally counts how often only the first setup,
+only the second, both or neither was right. It splits the counts into word and
+speaker spots, and by which version the corrected transcript had. Counts only.
+`--first` and `--second` pick the setups (default `pyannote` and `nemotron`),
+`--sample` the number of word spots, and `make` refuses to overwrite a list that
+may hold verdicts unless you pass `--overwrite`.
 
 ### Flagging names for de-identification
 
@@ -931,7 +1093,8 @@ uv add https://github.com/explosion/spacy-models/releases/download/en_core_web_s
   - CUDA for NVIDIA GPUs
   - SYCL / Level Zero via `torch.xpu` for Intel Xe iGPUs
 - **Audio processing:** ffmpeg
-- **Diarization:** pyannote speaker-diarization-community-1, run locally
+- **Diarization:** NVIDIA Nemotron 3 Diarization through mlx-audio on Apple
+  Silicon, pyannote speaker-diarization-community-1 elsewhere; both run locally
 - **Translation:** Hugging Face Transformers with direct NLLB seq2seq generation
 - **NLP processing:** spaCy with language-specific models
 - **GPU detection:** `nvidia-smi` for CUDA, `torch.xpu.is_available()` for Intel,

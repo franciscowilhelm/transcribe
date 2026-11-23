@@ -1,8 +1,10 @@
 """Speaker diarization for transcribe.py ``--speakers``.
 
-pyannote Community-1 finds who spoke when; each ASR word is then assigned to
-the speaker whose turn it overlaps most, and consecutive words are merged into
-speaker turns for the txt/srt/vtt/json renderers.
+A diarizer finds who spoke when: NVIDIA Nemotron 3 Diarization through MLX on
+Apple Silicon, pyannote Community-1 elsewhere (``--diarizer`` picks either).
+Each ASR word is then assigned to the speaker whose turn it overlaps most, and
+consecutive words are merged into speaker turns for the txt/srt/vtt/json
+renderers.
 """
 
 from __future__ import annotations
@@ -10,6 +12,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import platform
 import re
 import sys
 import warnings
@@ -23,6 +26,14 @@ from hf_transcribe import SAMPLE_RATE, warn_if_cuda_torch_missing
 
 
 DIARIZATION_MODEL = "pyannote/speaker-diarization-community-1"
+NEMOTRON_MODEL = "mlx-community/Nemotron-3-Diarization"
+NEMOTRON_MAX_SPEAKERS = 8
+# --diarizer name -> model
+DIARIZERS = {"pyannote": DIARIZATION_MODEL, "nemotron": NEMOTRON_MODEL}
+# Nemotron needs MLX. It placed speakers better than pyannote in a blind listening
+# test on three interviews (2026-11-23; see README, "Comparing speaker setups").
+APPLE_SILICON = sys.platform == "darwin" and platform.machine() == "arm64"
+DEFAULT_DIARIZER = "nemotron" if APPLE_SILICON else "pyannote"
 
 
 @dataclass
@@ -230,11 +241,103 @@ def run_diarization(
     audio: np.ndarray,
     num_speakers: int | None,
     device: str,
+    diarizer: str = DEFAULT_DIARIZER,
 ) -> tuple[list[Interval], list[Interval]]:
     """Return ``(exclusive, regular)`` speaker intervals with canonical labels.
 
-    ``num_speakers=None`` lets pyannote estimate the speaker count.
+    ``regular`` may hold overlapping speech; ``exclusive`` has one speaker at a
+    time. ``num_speakers=None`` lets the diarizer estimate the speaker count.
     """
+    if diarizer == "nemotron":
+        exclusive, regular = run_nemotron(audio, num_speakers)
+    elif diarizer == "pyannote":
+        exclusive, regular = run_pyannote(audio, num_speakers, device)
+    else:
+        raise ValueError(f"unknown diarizer {diarizer!r}; choose from {sorted(DIARIZERS)}")
+    exclusive, regular, _ = canonicalize_speakers(exclusive, regular)
+    return exclusive, regular
+
+
+def constant_runs(values: np.ndarray) -> list[tuple[int, int, Any]]:
+    """``(start, end, value)`` for each stretch of equal values in a 1-D array."""
+    if not len(values):
+        return []
+    edges = np.flatnonzero(values[1:] != values[:-1]) + 1
+    starts = [0, *edges.tolist()]
+    ends = [*edges.tolist(), len(values)]
+    return [(start, end, values[start].item()) for start, end in zip(starts, ends)]
+
+
+def probability_intervals(
+    probabilities: np.ndarray,
+    frame_seconds: float,
+    num_speakers: int | None = None,
+    threshold: float = 0.5,
+) -> tuple[list[Interval], list[Interval]]:
+    """Turn frame-level speaker probabilities into ``(exclusive, regular)`` intervals.
+
+    ``probabilities`` has one row per frame and one column per speaker slot. A
+    speaker is active in a frame above ``threshold``; several can be active at
+    once, which gives the regular intervals. The exclusive intervals give each
+    frame to the most probable active speaker. With ``num_speakers``, only the
+    slots active for the longest are kept.
+    """
+    active = probabilities > threshold
+    if num_speakers is not None and num_speakers < active.shape[1]:
+        ranked = sorted(
+            range(active.shape[1]),
+            key=lambda slot: (-int(active[:, slot].sum()), -float(probabilities[:, slot].sum())),
+        )
+        active[:, ranked[num_speakers:]] = False
+
+    def interval(start: int, end: int, slot: int) -> Interval:
+        return Interval(start * frame_seconds, end * frame_seconds, f"SLOT_{slot}")
+
+    regular = [
+        interval(start, end, slot)
+        for slot in range(active.shape[1])
+        for start, end, on in constant_runs(active[:, slot])
+        if on
+    ]
+    winner = np.where(active.any(axis=1), np.where(active, probabilities, -1.0).argmax(axis=1), -1)
+    exclusive = [
+        interval(start, end, slot) for start, end, slot in constant_runs(winner) if slot >= 0
+    ]
+    return exclusive, regular
+
+
+def run_nemotron(
+    audio: np.ndarray, num_speakers: int | None
+) -> tuple[list[Interval], list[Interval]]:
+    """Diarize with NVIDIA Nemotron 3 Diarization through MLX (Apple Silicon only)."""
+    if num_speakers is not None and num_speakers > NEMOTRON_MAX_SPEAKERS:
+        raise RuntimeError(f"Nemotron handles at most {NEMOTRON_MAX_SPEAKERS} speakers")
+    if sys.platform != "darwin":
+        raise RuntimeError(
+            "The nemotron diarizer runs through MLX on Apple Silicon only; "
+            "use --diarizer pyannote on this machine"
+        )
+    try:
+        import mlx.core as mx
+        from mlx_audio.vad import load
+    except ImportError as error:  # also raised when no Metal device is reachable
+        raise RuntimeError(f"Could not load MLX for the nemotron diarizer: {error}") from error
+
+    print(f"Diarizing with {NEMOTRON_MODEL} on MLX...", flush=True)
+    model = load(NEMOTRON_MODEL, strict=True)
+    result = model.generate(audio, sample_rate=SAMPLE_RATE)
+    probabilities = np.array(result.speaker_probs.astype(mx.float32))
+    processor = model.config.processor_config
+    frame_seconds = (
+        processor.hop_length * model.config.output_subsampling_factor / processor.sampling_rate
+    )
+    return probability_intervals(probabilities, frame_seconds, num_speakers)
+
+
+def run_pyannote(
+    audio: np.ndarray, num_speakers: int | None, device: str
+) -> tuple[list[Interval], list[Interval]]:
+    """Diarize with pyannote Community-1."""
     with warnings.catch_warnings():
         # pyannote warns at import when torchcodec cannot load FFmpeg's shared
         # libraries (torchcodec 0.15 predates Homebrew's FFmpeg 9). We always
@@ -269,7 +372,6 @@ def run_diarization(
     exclusive = annotation_intervals(
         getattr(output, "exclusive_speaker_diarization", output.speaker_diarization)
     )
-    exclusive, regular, _ = canonicalize_speakers(exclusive, regular)
     return exclusive, regular
 
 

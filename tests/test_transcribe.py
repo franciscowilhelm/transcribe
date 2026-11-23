@@ -131,3 +131,65 @@ def test_speaker_names_require_speakers(tmp_path, monkeypatch, capsys):
     with pytest.raises(SystemExit):
         main()
     assert "--speaker-name needs --speakers" in capsys.readouterr().err
+
+
+def test_cohere_speaker_words_bridges_interjections_and_flags_odd_ones():
+    from diarization import Interval
+    from transcribe import cohere_speaker_words
+
+    class FakeTranscriber:
+        def __init__(self):
+            self.suspects = []
+            self.calls = []
+
+        def transcribe_span(self, audio, start, end, language, mute=()):
+            self.calls.append((round(start, 2), round(end, 2), list(mute)))
+            text = {0: "Ich war damals in Bern", 1: "Mhm.", 2: "Amen."}[len(self.calls) - 1]
+            words = text.split()
+            step = (end - start) / len(words)
+            return [(w, start + i * step, start + (i + 1) * step) for i, w in enumerate(words)]
+
+    exclusive = [
+        Interval(0.0, 4.0, "SPEAKER_01"),
+        Interval(4.2, 4.6, "SPEAKER_00"),  # "Mhm."
+        Interval(4.8, 9.0, "SPEAKER_01"),
+        Interval(9.1, 9.5, "SPEAKER_00"),  # laughter decoded as "Amen."
+        Interval(9.7, 12.0, "SPEAKER_01"),
+    ]
+    transcriber = FakeTranscriber()
+    words = cohere_speaker_words(transcriber, None, exclusive, "de", {}, bridge=True)
+
+    # One call for the talk around the interjections, with both silenced
+    assert transcriber.calls[0][:2] == (0.0, 12.15)
+    assert len(transcriber.calls) == 3
+    assert len(transcriber.calls[0][2]) == 2
+    assert [w.id for w in words] == list(range(len(words)))
+    assert [w.text for w in words if w.speaker == "SPEAKER_00"] == ["Mhm.", "Amen."]
+    # Only the odd interjection is flagged
+    assert [s.text for s in transcriber.suspects] == ["Amen."]
+
+
+def test_cohere_speaker_words_without_bridging_flags_odd_short_turns():
+    from diarization import Interval
+    from transcribe import cohere_speaker_words
+
+    class FakeTranscriber:
+        suspects = []
+        texts = iter(["Ich war damals in Bern", "Mhm.", "weiter so", "Amen.", "und dann"])
+
+        def transcribe_span(self, audio, start, end, language, mute=()):
+            assert not mute
+            return [(w, start, end) for w in next(self.texts).split()]
+
+    exclusive = [
+        Interval(0.0, 4.0, "SPEAKER_01"),
+        Interval(4.2, 4.6, "SPEAKER_00"),
+        Interval(4.8, 9.0, "SPEAKER_01"),
+        Interval(9.1, 9.5, "SPEAKER_00"),
+        Interval(9.7, 12.0, "SPEAKER_01"),
+    ]
+    transcriber = FakeTranscriber()
+    words = cohere_speaker_words(transcriber, None, exclusive, "de", {})
+
+    assert [w.text for w in words] == "Ich war damals in Bern Mhm. weiter so Amen. und dann".split()
+    assert [s.text for s in transcriber.suspects] == ["Amen."]

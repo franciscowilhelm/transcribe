@@ -50,10 +50,24 @@ def plan_with(tmp_path, **kwargs):
 
 def test_transcribe_command_passes_engine_speakers_and_language(tmp_path):
     audio = tmp_path / "a.m4a"
-    command = transcribe_command(Plan(engine="cohere", speakers="2"), audio)
+    command = transcribe_command(Plan(engine="cohere", speakers="2", diarizer="nemotron"), audio)
     assert command[1].endswith("transcribe.py")
-    assert command[2:] == [str(audio), "-e", "cohere", "--speakers", "2", "-l", "de"]
+    assert command[2:] == [
+        str(audio), "-e", "cohere", "--speakers", "2", "-l", "de", "--diarizer", "nemotron",
+    ]
     assert transcript_for(audio) == tmp_path / "a_transcript.txt"
+
+
+def test_transcribe_command_names_the_diarizer(tmp_path):
+    import diarization
+    from interview import default_diarizer
+
+    audio = tmp_path / "interview.m4a"
+    assert default_diarizer() == diarization.DEFAULT_DIARIZER
+    command = transcribe_command(Plan(), audio)
+    assert command[command.index("--diarizer") + 1] == diarization.DEFAULT_DIARIZER
+    command = transcribe_command(Plan(diarizer="pyannote"), audio)
+    assert command[command.index("--diarizer") + 1] == "pyannote"
 
 
 def test_deid_command_takes_all_transcripts_together(tmp_path):

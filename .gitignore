@@ -25,6 +25,8 @@ tests/swiss-dial-samples/
 benchmarks/*.json
 temp/
 transcriptions/
+# compare_setups.py output (raw transcripts of real interviews)
+comparison/
 *_transcript*.txt
 *_transcript*.srt
 *_transcript*.vtt
@@ -45,4 +47,5 @@ checkpoints/
 
 # bachelor project files
 ba_tempfiles/
+ba_testing/
 .env

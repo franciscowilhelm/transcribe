@@ -42,13 +42,18 @@ def patch_mlx_audio_granite_plus_encoder() -> None:
     """Add the intermediate-layer concatenation missing in mlx-audio 0.4.7.
 
     Granite Speech Plus declares a 2048-wide projector input made from encoder
-    layer 3 concatenated with the final 1024-wide state. mlx-audio currently
+    layer 3 concatenated with the final 1024-wide state. mlx-audio 0.4.7
     ignores ``cat_hidden_layers`` and otherwise fails with an addmm shape error.
+    Later versions (seen in 0.6.7) concatenate the layers themselves and are
+    left alone.
     """
     import mlx.core as mx
+    from mlx_audio.stt.models.granite_speech.config import EncoderConfig
     from mlx_audio.stt.models.granite_speech.granite_speech import CTCEncoder
 
     if getattr(CTCEncoder, "_granite_plus_compat", False):
+        return
+    if "cat_hidden_layers" in getattr(EncoderConfig, "__annotations__", {}):
         return
     original_call = CTCEncoder.__call__
 

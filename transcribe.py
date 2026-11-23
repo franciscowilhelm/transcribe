@@ -10,8 +10,10 @@ Two engines:
        choice for languages other than Swiss German. Metal, CUDA, CPU.
   granite  IBM Granite Speech Plus through mlx-audio (Apple Silicon only).
 
-``--speakers N`` (or ``auto``) adds pyannote speaker diarization and labels
-every line or subtitle with its speaker.
+``--speakers N`` (or ``auto``) adds speaker diarization and labels every line
+or subtitle with its speaker. ``--diarizer`` picks NVIDIA Nemotron 3
+Diarization through MLX (the default on Apple Silicon) or pyannote Community-1
+(the default elsewhere).
 """
 
 from __future__ import annotations
@@ -479,26 +481,63 @@ def render_output(
 
 
 def cohere_speaker_words(
-    transcriber, audio, exclusive, language: str, speaker_names: dict[str, str]
+    transcriber,
+    audio,
+    exclusive,
+    language: str,
+    speaker_names: dict[str, str],
+    bridge: bool = False,
 ) -> list[diarization.Word]:
     """Transcribe each diarized speaker turn separately with Cohere.
 
     Speakers and turn times come straight from diarization; word times inside a
-    turn are spread estimates (see cohere_engine).
+    turn are spread estimates (see cohere_engine). A turn of at most a second
+    is flagged for checking unless it is a plain "Mhm" or "Ja": such turns are
+    where the model invents words or diarization cut a sentence.
+
+    With ``bridge``, a short turn inside another speaker's talk no longer
+    splits that talk (see ``cohere_engine.bridge_interjections``).
     """
-    from cohere_engine import speaker_spans
+    from cohere_engine import (
+        INTERJECTION_SECONDS, Span, Suspect, bridge_interjections, is_backchannel,
+        place_interjections, speaker_spans,
+    )
 
     spans = speaker_spans(exclusive)
-    words: list[diarization.Word] = []
-    for index, (start, end, speaker) in enumerate(spans, start=1):
-        print(f"Transcribing turn {index}/{len(spans)} ({speaker})...", flush=True)
-        for text, word_start, word_end in transcriber.transcribe_span(audio, start, end, language):
-            words.append(
-                diarization.Word(
-                    len(words), text, word_start, word_end, speaker,
-                    speaker_names.get(speaker),
-                )
+    spans = bridge_interjections(spans) if bridge else [Span(*span) for span in spans]
+    timed = []
+    for index, span in enumerate(spans, start=1):
+        kind = "interjection" if span.interjection else "turn"
+        print(f"Transcribing {kind} {index}/{len(spans)} ({span.speaker})...", flush=True)
+        span_words = transcriber.transcribe_span(audio, span.start, span.end, language, span.mute)
+        text = " ".join(word for word, _, _ in span_words)
+        short = span.interjection or span.end - span.start <= INTERJECTION_SECONDS
+        if short and text and not is_backchannel(text):
+            transcriber.suspects.append(
+                Suspect(span.start, span.end, "very short turn; words may be cut or invented", text)
             )
+        timed.append(span_words)
+
+    words: list[diarization.Word] = []
+
+    def add(word, span):
+        text, start, end = word
+        words.append(diarization.Word(
+            len(words), text, start, end, span.speaker, speaker_names.get(span.speaker)
+        ))
+
+    # Each interjection follows the span it sits in (see bridge_interjections)
+    index = 0
+    while index < len(spans):
+        host = index
+        index += 1
+        inner = []
+        while index < len(spans) and spans[index].interjection:
+            inner.append(index)
+            index += 1
+        placed = place_interjections(timed[host], [timed[i] for i in inner])
+        for source, word in placed:
+            add(word, spans[host] if source < 0 else spans[inner[source]])
     return words
 
 
@@ -622,8 +661,26 @@ def build_parser() -> argparse.ArgumentParser:
         type=parse_speakers,
         metavar="N|auto",
         help=(
-            "Label speakers with pyannote diarization: the number of speakers, or "
-            "'auto' to estimate it. Needs HF_TOKEN on first use."
+            "Label speakers by diarization: the number of speakers, or 'auto' to "
+            "estimate it. The pyannote diarizer needs HF_TOKEN on first use."
+        ),
+    )
+    parser.add_argument(
+        "--diarizer",
+        choices=sorted(diarization.DIARIZERS),
+        help=(
+            "Diarization model for --speakers: nemotron (NVIDIA Nemotron 3 Diarization "
+            "through MLX; Apple Silicon only, at most 8 speakers) or pyannote "
+            f"(Community-1). Default here: {diarization.DEFAULT_DIARIZER}"
+        ),
+    )
+    parser.add_argument(
+        "--bridge-interjections",
+        action="store_true",
+        help=(
+            "cohere engine with --speakers, experimental: transcribe a speaker's talk "
+            "in one piece across another speaker's short turn ('Mhm') instead of "
+            "cutting it there"
         ),
     )
     parser.add_argument(
@@ -668,6 +725,9 @@ def main():
     num_speakers = None if args.speakers == "auto" else args.speakers
     if speaker_names and not diarize:
         parser.error("--speaker-name needs --speakers")
+    if args.diarizer and not diarize:
+        parser.error("--diarizer needs --speakers")
+    args.diarizer = args.diarizer or diarization.DEFAULT_DIARIZER
     if diarize and args.timestamps:
         print("Note: -t is ignored with --speakers; every turn carries its own timestamps.")
 
@@ -699,7 +759,8 @@ def main():
         audio = decode_audio(input_path)
         if diarize:
             exclusive, regular = diarization.run_diarization(
-                audio, num_speakers, diarization.choose_diarization_device(args.device)
+                audio, num_speakers, diarization.choose_diarization_device(args.device),
+                args.diarizer,
             )
 
         if args.engine == "cohere":
@@ -711,7 +772,8 @@ def main():
             transcriber = CohereTranscriber(model, device, dtype)
             if diarize:
                 labelled = cohere_speaker_words(
-                    transcriber, audio, exclusive, language, speaker_names
+                    transcriber, audio, exclusive, language, speaker_names,
+                    bridge=args.bridge_interjections,
                 )
             else:
                 timed = transcriber.transcribe_span(audio, 0.0, len(audio) / SAMPLE_RATE, language)
@@ -741,7 +803,7 @@ def main():
                     "spread within each diarized turn" if args.engine == "cohere"
                     else "aligned"
                 ),
-                "diarization_model": diarization.DIARIZATION_MODEL,
+                "diarization_model": diarization.DIARIZERS[args.diarizer],
                 "num_speakers": num_speakers,
                 "speaker_names": speaker_names,
             }
