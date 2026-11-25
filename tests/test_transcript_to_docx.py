@@ -144,3 +144,40 @@ def test_suspect_stretches_are_marked_and_commented(tmp_path):
         "Mit der Aufnahme vergleichen (01:04–01:06): repetitive text",
         "Mit der Aufnahme vergleichen (01:20–01:30): too much text",
     ]
+
+
+def test_main_rebuilds_several_documents_and_leaves_suspects_unmarked(tmp_path, monkeypatch):
+    import json
+
+    from docx import Document
+    from docx.enum.text import WD_UNDERLINE
+    import transcript_to_docx
+
+    def write(stem):
+        transcript = tmp_path / f"{stem}_transcript.txt"
+        transcript.write_text(SAMPLE, encoding="utf-8")
+        transcript.with_suffix(".flags.json").write_text(json.dumps({"flags": [
+            {"turn": 1, "start": 0, "end": 4, "category": "PERSON", "text": "Nein"},
+        ]}), encoding="utf-8")
+        transcript.with_suffix(".suspects.json").write_text(json.dumps({"suspects": [
+            {"start": 64.0, "end": 66.6, "reason": "very short turn", "text": "alles klar."},
+        ]}), encoding="utf-8")
+        return transcript
+
+    transcripts = [write("a"), write("b")]
+
+    def runs(argv):
+        monkeypatch.setattr("sys.argv", ["transcript_to_docx.py", *map(str, argv)])
+        assert transcript_to_docx.main() == 0
+        return [
+            [run for paragraph in Document(str(path.with_suffix(".docx"))).paragraphs
+             for run in paragraph.runs]
+            for path in transcripts
+        ]
+
+    for document in runs([*transcripts, "--flags"]):
+        assert any(run.text == "Nein" and run.font.highlight_color for run in document)
+        assert not any(run.font.underline == WD_UNDERLINE.WAVY for run in document)
+
+    for document in runs([*transcripts, "--flags", "--suspects"]):
+        assert any(run.font.underline == WD_UNDERLINE.WAVY for run in document)

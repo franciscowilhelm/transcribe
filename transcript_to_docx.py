@@ -14,12 +14,17 @@ timestamps can be dropped by rerunning with ``--no-timestamps``, or hidden in
 Word by switching that style to Hidden (Format > Font > Hidden).
 
 With ``--flags`` (the ``.flags.json`` written by ``deid_flag.py``) every
-flagged name is highlighted by category, for a reviewer to anonymize.
+flagged name is highlighted by category, for a reviewer to anonymize. Given
+without a file, ``--flags`` reads the ``.flags.json`` next to each transcript,
+so the documents for a whole folder can be rebuilt in one call::
 
-Stretches where transcription may have run away are set in red with a wavy
-underline and carry a Word comment with the reason. They come from the
-``.suspects.json`` that ``transcribe.py -e cohere`` writes next to the
-transcript; it is picked up automatically, or named with ``--suspects``.
+    transcript_to_docx.py folder/*_transcript.txt --flags
+
+``--suspects`` sets stretches where transcription may have gone wrong in red
+with a wavy underline, each with a Word comment giving the reason. They come
+from the ``.suspects.json`` that ``transcribe.py -e cohere`` writes next to
+the transcript. This is off by default: with speaker turns, every very short
+turn is listed, which marks more than a reader can use.
 """
 
 from __future__ import annotations
@@ -285,14 +290,23 @@ def build_document(
     return document
 
 
+def sidecar(option: str | None, transcript: Path, suffix: str) -> Path | None:
+    """The file an optional-value option names: its value, or the one next to ``transcript``."""
+    if option is None:
+        return None
+    return Path(option) if option else transcript.with_suffix(suffix)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Convert a transcribe.py --speakers .txt transcript into a .docx document."
+        description="Convert transcribe.py --speakers .txt transcripts into .docx documents."
     )
-    parser.add_argument("input", type=Path, help="Speaker-labelled transcript (.txt)")
+    parser.add_argument(
+        "input", type=Path, nargs="+", help="Speaker-labelled transcript(s) (.txt)"
+    )
     parser.add_argument(
         "-o", "--output", type=Path,
-        help="Output .docx path (default: input path with .docx extension)",
+        help="Output .docx path, for a single input (default: input path with .docx extension)",
     )
     parser.add_argument(
         "--speaker-name", action="append", default=[], metavar="SPEAKER_00=Name",
@@ -307,44 +321,55 @@ def main() -> int:
         help="Leave out timestamps, e.g. once the transcript has been verified",
     )
     parser.add_argument(
-        "--flags", type=Path,
-        help="Highlight the names flagged in this deid_flag.py .flags.json",
+        "--flags", nargs="?", const="", metavar="FILE",
+        help=(
+            "Highlight the names flagged by deid_flag.py. Without FILE, reads the "
+            ".flags.json next to each input; put the option after the inputs then"
+        ),
     )
     parser.add_argument(
-        "--suspects", type=Path,
+        "--suspects", nargs="?", const="", metavar="FILE",
         help=(
-            "Mark the stretches listed in this transcribe.py .suspects.json "
-            "(default: the one next to the input, if there is one)"
+            "Mark the stretches transcribe.py listed as possibly wrong (off by default). "
+            "Without FILE, reads the .suspects.json next to each input"
         ),
     )
     force_utf8()  # before argparse, which prints help and errors
     args = parser.parse_args()
-    suspects_path = args.suspects or args.input.with_suffix(".suspects.json")
+    if len(args.input) > 1 and (args.output or args.flags or args.suspects):
+        parser.error("-o and a named --flags or --suspects file take a single input")
 
     try:
         speaker_names = parse_speaker_names(args.speaker_name)
-        turns = parse_transcript(args.input.read_text(encoding="utf-8"))
-        flags = load_flags(args.flags, turns) if args.flags else None
-        suspects = (
-            load_suspects(suspects_path, turns)
-            if args.suspects or suspects_path.is_file() else None
-        )
-    except (OSError, ValueError, KeyError) as error:
+    except ValueError as error:
         parser.error(str(error))
-    if not turns:
-        parser.error(f"no speaker turns found in {args.input}")
 
-    output = args.output or args.input.with_suffix(".docx")
-    title = args.input.stem if args.title is None else args.title
-    document = build_document(
-        turns, title or None, speaker_names, not args.no_timestamps, flags, suspects
-    )
-    document.save(output)
-    speakers = len({turn.speaker for turn in turns})
-    print(f"✓ {len(turns)} turns, {speakers} speakers → {output}")
-    if suspects:
-        marked = sum(len(spans) for spans in suspects.values())
-        print(f"! Marked to check against the audio: {marked} ({suspects_path.name})")
+    for transcript in args.input:
+        flags_path = sidecar(args.flags, transcript, ".flags.json")
+        suspects_path = sidecar(args.suspects, transcript, ".suspects.json")
+        try:
+            turns = parse_transcript(transcript.read_text(encoding="utf-8"))
+            flags = load_flags(flags_path, turns) if flags_path else None
+            suspects = load_suspects(suspects_path, turns) if suspects_path else None
+        except (OSError, ValueError, KeyError) as error:
+            parser.error(str(error))
+        if not turns:
+            parser.error(f"no speaker turns found in {transcript}")
+
+        output = args.output or transcript.with_suffix(".docx")
+        title = transcript.stem if args.title is None else args.title
+        document = build_document(
+            turns, title or None, speaker_names, not args.no_timestamps, flags, suspects
+        )
+        document.save(output)
+        speakers = len({turn.speaker for turn in turns})
+        print(f"✓ {len(turns)} turns, {speakers} speakers → {output}")
+        if flags is not None:
+            marked = sum(len(spans) for spans in flags.values())
+            print(f"  Names highlighted: {marked} ({flags_path.name})")
+        if suspects:
+            marked = sum(len(spans) for spans in suspects.values())
+            print(f"! Marked to check against the audio: {marked} ({suspects_path.name})")
     return 0
 
 

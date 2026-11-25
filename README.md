@@ -276,9 +276,9 @@ Eine Art wie man sich vorstellen kann, was Arbeit eigentlich für eine Rolle spi
   ratio above 2.4), or when it holds more than 30 characters per second of audio.
   Each hit is printed at the end of the run as `Warning: check 00:12:03-00:12:38: …`,
   saved in `<input>_transcript.suspects.json`, and, with `--speakers -f json`,
-  listed under `metadata.suspect_spans`. `transcript_to_docx.py` marks the stretch
-  in the Word document (see "Word document"). A wrong guess of plausible length is
-  not caught.
+  listed under `metadata.suspect_spans`. `transcript_to_docx.py --suspects` marks
+  the stretch in the Word document (see "Word document"). A wrong guess of plausible
+  length is not caught.
 - No language detection: `-l` must name the language (default `de`).
 - Licensed CC BY-NC 4.0, like the Whisper fine-tune. 4.1 GB download.
 
@@ -559,11 +559,24 @@ keeps the corrections. `--no-timestamps` leaves them out from the start, but rer
 from the `.txt` discards edits made in Word. The output goes next to the input by
 default (`-o` to change; `--title ''` drops the heading).
 
-If `transcribe.py -e cohere` flagged stretches where decoding may have run away, it
-leaves an `interview_transcript.suspects.json` next to the transcript. The Word
-document then shows those stretches in red with a wavy underline, each with a Word
-comment giving the time range and the reason. The file is picked up automatically;
-`--suspects FILE` names another one.
+Several transcripts can be given at once. To rebuild the Word documents for a folder
+from the files already there (for example after deleting the `.docx`), pass the
+transcripts and a bare `--flags`, which reads the `.flags.json` next to each one:
+
+```bash
+uv run transcript_to_docx.py ba_tempfiles/*_transcript.txt --flags --speaker-name SPEAKER_00=Interviewerin --speaker-name SPEAKER_01=Befragte
+```
+
+Give the transcripts first: a bare `--flags` placed before them takes the first one
+as its file.
+
+If `transcribe.py -e cohere` flagged stretches where decoding may have gone wrong, it
+leaves an `interview_transcript.suspects.json` next to the transcript. These are not
+marked in the Word document by default: with speaker turns every very short turn is
+listed, which gave over 100 marks per interview, often on a whole turn where only
+the part at the speaker change was in doubt. `--suspects` turns the marks on (red
+with a wavy underline, each with a Word comment giving the time range and the
+reason); `--suspects FILE` names another file.
 
 ### Extracting one speaker's turns
 

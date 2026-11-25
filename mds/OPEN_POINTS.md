@@ -81,8 +81,10 @@ stopped at the 512-token limit without an end token, a compression ratio above
 second of audio. Hits are printed as `Warning: check 00:12:03-00:12:38: …` at
 the end of the run, written to `metadata.suspect_spans` in the `--speakers`
 JSON output, and saved as `<transcript>.suspects.json` next to the transcript.
-`transcript_to_docx.py` picks that file up and sets the stretch in red with a
-wavy underline and a Word comment giving the reason.
+`transcript_to_docx.py --suspects` sets the stretch in red with a wavy underline
+and a Word comment giving the reason. Off by default since 2026-11-25: the
+"very short turn" entries from `--speakers` runs gave over 100 marks per
+interview.
 
 Checked on the demo interview (CPU): no hits; ordinary chunks sit at
 compression ratio ~1.5 and ~12 characters per second; the token-limit check
