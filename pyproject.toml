@@ -1,8 +1,11 @@
 [project]
-name = "whisper"
+name = "transcribe"
 version = "0.1.0"
-description = "Add your description here"
+description = "Local Swiss German interview transcription: Cohere Transcribe fine-tune, Nemotron/pyannote speaker labels and name flagging for de-identification, with Whisper as fallback"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Francisco Wilhelm" }]
 # Capped at <3.14: torch+xpu has no 3.14-compatible triton-xpu on Windows.
 # Matches the 3.13 pin already in .python-version.
 requires-python = ">=3.13,<3.14"

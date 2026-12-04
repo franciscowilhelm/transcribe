@@ -1,10 +1,87 @@
-# Whisper Transcription
+# Interview Transcription
 
-Audio/video transcription with Whisper on Apple Silicon (MPS/Metal), NVIDIA (CUDA),
-and Intel Xe iGPUs (XPU). The default model transcribes **Swiss German speech into
-Standard German text**; whisper.cpp is available for other languages.
+Local transcription of Swiss German interviews into Standard German text, with speaker
+labels and name flags for de-identification. Everything runs on the machine the audio
+is on; no audio or transcript leaves it.
+
+The main setup has three parts:
+
+1. **Transcription:** a Swiss German fine-tune of Cohere Transcribe.
+2. **Speaker labels:** NVIDIA Nemotron 3 Diarization on Apple Silicon, pyannote
+   Community-1 elsewhere.
+3. **Name flags (PII check):** two GLiNER models and spaCy find names, and an optional
+   local LLM drops flags that are not names.
+
+Whisper (a Swiss German fine-tune, plus whisper.cpp for other languages) is still
+included as the fallback and is what `transcribe.py` uses without `-e cohere`. It runs
+on Apple Silicon (MPS/Metal), NVIDIA (CUDA) and Intel Xe iGPUs (XPU).
 
 Open questions and decisions are tracked in [mds/OPEN_POINTS.md](mds/OPEN_POINTS.md).
+
+## Main setup
+
+`interview.py` runs this setup end to end; the sections further down give each step's
+options and measurements.
+
+### Transcription: Cohere Transcribe, Swiss German fine-tune
+
+[`Flurin17/cohere-transcribe-swiss-german`](https://huggingface.co/Flurin17/cohere-transcribe-swiss-german)
+is a fine-tune of Cohere Transcribe that writes Swiss German speech as Standard German
+text (`-e cohere`). It is not a Whisper model. With speaker labels, every speaker turn
+is transcribed on its own, so turn boundaries come from the diarizer. Without them, the
+audio is cut at the quietest point near every 35 s instead of in fixed 30 s windows.
+Runaway decoding (repetition loops, implausibly dense text) is detected, listed at the
+end of the run, and can be marked in the Word document. The weights are a 4.1 GB
+download, licensed CC BY-NC 4.0 (non-commercial). See
+[Notes on the Cohere engine](#notes-on-the-cohere-engine).
+
+### Speaker labels: Nemotron 3 Diarization
+
+On Apple Silicon, `--speakers` uses
+[NVIDIA Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization)
+through MLX (about 200 MB, no token needed). It diarizes an hour of audio in about 6 s.
+In a blind listening test over three interviews it was right more than twice as often as
+pyannote where the two disagreed, and it put half as many words under the wrong speaker.
+Nemotron runs through MLX only, so Windows and Linux use pyannote Community-1, which
+needs a free Hugging Face token and took about 2.5 min per hour of audio on the same Mac. See
+[Speaker labels](#speaker-labels).
+
+### Name flags: GLiNER, spaCy and a local LLM check
+
+`deid_flag.py` flags persons, places and organizations for a reviewer to anonymize. Two
+GLiNER models and spaCy's German NER find candidates, and every name found is then
+searched for in all transcripts of a batch. Detection alone catches every name in the
+synthetic test interview, but only about 60 % of its flags are names. The optional LLM
+check (`--llm`) asks a local model to drop flags that are not names, which brings this to
+about 97 %. It talks only to a server on the same machine: Nemotron 3.5 Bolt E4B in
+Unsloth Studio is the Mac default, and Ollama with Gemma 4 12B works anywhere. The Word
+document highlights the remaining flags. See
+[Flagging names for de-identification](#flagging-names-for-de-identification).
+
+### System requirements
+
+The figures for the name flags and for Nemotron were measured on an M4 Pro with 24 GB.
+The memory and VRAM figures for Cohere are estimates from its 4.1 GB of weights, not
+measurements; please report numbers from other machines.
+
+| | Minimal | Recommended |
+|---|---|---|
+| **Mac** (full setup with Nemotron) | Apple Silicon (M1 or newer), 16 GB unified memory | M-series Pro or Max, 24 GB or more |
+| **Windows** (pyannote instead of Nemotron) | NVIDIA GPU with 8 GB VRAM, 16 GB RAM | NVIDIA GPU with 12 GB VRAM or more, 32 GB RAM |
+| **Free disk** | 20 GB | 40 GB |
+| **LLM check** | none (skip `--llm`) | Nemotron 3.5 Bolt E4B (Mac) or another local model that fits next to the other steps |
+
+- **16 GB** runs transcription, speaker labels and name detection (detection peaks at
+  about 5 GB). The LLM check then needs a small model such as Nemotron 3.5 Bolt E4B and
+  other large applications closed. Gemma 4 12B through Ollama grows to about 16 GB over a
+  run and needs 24 GB.
+- **Disk:** Cohere 4.1 GB, the two GLiNER models about 1.1 GB each, Nemotron 0.2 GB, the
+  Whisper fallback 1.6 GB, a few GB for the LLM, and several GB for the Python
+  environment (torch).
+- **Without a GPU** everything also runs on the CPU, much more slowly; Intel Xe iGPUs
+  run the Whisper fallback on XPU, while diarization stays on the CPU there.
+- **Software:** Python 3.13, uv and ffmpeg (see [Prerequisites](#prerequisites)). The
+  lock file resolves on macOS and Windows only.
 
 ## Quick Start
 
@@ -1116,3 +1193,10 @@ uv add https://github.com/explosion/spacy-models/releases/download/en_core_web_s
   (`optimum-intel` pins `<5.6`) and 5.14.1 on macOS. Generation behaviour can differ
   between minor versions, so keep fidelity comparisons within one platform until
   this is unified — see section F2 of [mds/OPEN_POINTS.md](mds/OPEN_POINTS.md).
+
+## License
+
+The code in this repository is released under the [MIT License](LICENSE). The models it
+downloads have their own licenses: the Swiss German Cohere and Whisper fine-tunes and the
+NLLB translation model are CC BY-NC 4.0 (non-commercial use only), and the pyannote,
+Nemotron, GLiNER and LLM weights each come with the terms on their model cards.
