@@ -96,7 +96,8 @@ Still open:
   (`compare_setups.py`, mlx-audio 0.6.7 environment) decoded "den Rektor der
   Schweiz" over and over at 2:36–2:54 until the 512-token limit. The detector
   flagged it. The same audio did not loop in earlier runs, so it depends on
-  where the span starts and how it is chunked. The 30 characters-per-second threshold is a guess and
+  where the span starts and how it is chunked. It came back on 2026-12-08 in
+  a per-turn CPU fp32 run of the same demo (see I). The 30 characters-per-second threshold is a guess and
   needs a look at real interviews.
 - It cannot catch a wrong guess of plausible length, which is the short-turn
   case in A5 ("werden." came back for a 0.3 s slice of the demo).
@@ -203,6 +204,72 @@ and the Unsloth Studio model (`http://127.0.0.1:8888/v1`; first
 `gemma4:12b` as the suggestion when neither is listed. `deid_llm.py` resolves
 `apiKey` as pi does. Results are in the README. The open follow-up is
 Mac-specific; see E2.
+
+## H. Before making the repo public — to do
+
+Git history was rewritten on 2026-12-07 to scrub content that should not go
+public, and `main` was force-pushed. Two steps remain before the repo is made
+public:
+
+- **Purge the old commits on GitHub.** A force-push does not delete them:
+  GitHub still serves pre-rewrite commits to anyone with their SHA (old PR
+  pages, cached links). Either ask GitHub Support to remove cached views and
+  dangling commits, or delete the repository and create it again from the
+  cleaned history (the surer route).
+- **Re-clone or reset every other clone** (the Windows/NVIDIA box and any
+  other machine): `git fetch`, `git reset --hard origin/main`, then
+  `git reflog expire --expire=now --all && git gc --prune=now`. A push from an
+  old clone would put the scrubbed history back.
+
+## I. Cohere Transcribe 2.0 — first look (2026-12-08), not integrated
+
+`CohereLabs/cohere-transcribe-2.0` (2B, Apache 2.0, German among 14 languages)
+was tried against the production fine-tune on the Mac. No Swiss German
+fine-tune of it exists yet. It needs transformers from git main (5.28.0.dev0;
+the project pins 5.14.1 on darwin), so it ran in a separate throwaway venv with
+`transcript_mode="verbatim"` (the default) and `language="de"`.
+
+WER after lowercasing, stripping punctuation and folding `ß`:
+
+| | Demo, whole file | Demo, per speaker turn | SwissDial, 79 clips |
+|---|---|---|---|
+| v1 Swiss fine-tune (`Flurin17/…`) | 40.7 % | 104.5 % (loop) | 30.8 % |
+| 2.0 base, verbatim | 56.8 % (dropped text) | **34.3 %** | **30.2 %** |
+
+Demo = `demo/interview_demo.m4a` against the fixture lines it was synthesized
+from; per turn = the four turns of `demo/interview_demo_transcript.txt`, as
+`--speakers` does. SwissDial = against the high-German references; 2.0 is
+better on AG, LU, ZH and worse on BS, GR, VS. Speed on MPS is on par
+(demo 5.6 s vs 6.2 s).
+
+Observations:
+
+- **Whole-file decoding drops a speaker.** The processor cuts at quiet points
+  near 35 s; when a chunk holds two voices, 2.0 transcribed only one (chunk
+  1 returned the interviewer's question and nothing of the answer). Per turn
+  everything came back, including a 100 s turn chunked internally. Use 2.0
+  only after diarization, never on the whole recording.
+- **No loop where v1 looped.** v1 per turn on CPU fp32 repeated "den Rektor
+  der Schweiz" / "den Reut" to the token limit, the A3 loop again; 2.0 did not.
+- **Names remain hard** ("BBZ Sittel" for Seetal, "Ritschenbergstraße"); the
+  robotic `say` voice exaggerates this.
+- **Word timestamps (10 ms boundary head).** `generate(...,
+  return_alignment_logits=True)` then `processor.align_word_timestamps(...)`;
+  needs `torchaudio`. With `HF_HUB_OFFLINE=1` the `alignment_tokenizer/`
+  subfolder fails to load and transformers **silently falls back to the main
+  tokenizer** (different vocabulary: 14,716 vs 16,384), which gives wrong
+  times. Load it explicitly:
+  `processor.alignment_tokenizer = AutoTokenizer.from_pretrained(<snapshot>/alignment_tokenizer)`.
+  With that, each turn's first/last word lies within 0.25 s of the diarized
+  turn edges, and correctly recognized words get the same times as the
+  force-aligned reference. Absolute accuracy is unmeasured (no reference word
+  times; Cohere evaluated timing on English, French, Dutch only). If they hold
+  up, they would replace `spread_words` estimates and allow forced alignment
+  of corrected transcripts.
+
+Next, if pursued: run 2.0 per turn on the checked real-interview reference
+(the gate); integrate as an engine option once a transformers release carries
+it. Windows would need the `optimum-intel` pin from F2 gone first.
 
 ---
 
