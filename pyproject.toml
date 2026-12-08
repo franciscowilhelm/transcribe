@@ -22,6 +22,8 @@ dependencies = [
     "torch>=2.9",
     "tqdm>=4.66.0",
     "transformers[torch]>=4.57.0,<6",
+    # Word timestamps of Cohere Transcribe 2.0 (--engine cohere2) use torchaudio's forced_align.
+    "torchaudio>=2.9; sys_platform == 'darwin'",
     # Intel iGPU acceleration (Xe-LPG). OpenVINO is the fp16/int8 runtime;
     # torch+xpu (see the index below) is the lower-effort comparison path.
     "openvino>=2026.0; sys_platform == 'win32'",
@@ -59,6 +61,10 @@ torch = [
     { index = "pytorch-cu130", extra = "cuda", marker = "sys_platform == 'win32'" },
     { index = "pytorch-xpu", extra = "xpu", marker = "sys_platform == 'win32'" },
 ]
+# Cohere Transcribe 2.0 (cohere_asr_v2) is on transformers main but in no release yet.
+# Mac only, pinned to the commit it was tested with on 2026-12-08; Windows keeps the
+# PyPI release that optimum-intel allows. Drop this once a release carries it.
+transformers = { git = "https://github.com/huggingface/transformers", rev = "4d3c8dcf9064055d92f5ff36b6b5e25706cb79c0", marker = "sys_platform == 'darwin'" }
 
 [tool.uv]
 # This project only runs on the M4 Mac or on Windows (Intel iGPU or NVIDIA). Restricting
@@ -75,6 +81,10 @@ conflicts = [
 # requirement that only has Linux wheels. Confine it to Linux so the win32
 # and darwin splits stay solvable.
 override-dependencies = [
+    # gliner (via presidio-analyzer[gliner]) caps transformers below 5.23; the Mac
+    # needs the git build for Cohere Transcribe 2.0 (see [tool.uv.sources]).
+    "transformers[torch]>=4.57.0,<6; sys_platform != 'darwin'",
+    "transformers[torch]; sys_platform == 'darwin'",
     "triton-xpu; sys_platform == 'linux'",
     "pytorch-triton-xpu; sys_platform == 'linux'",
 ]

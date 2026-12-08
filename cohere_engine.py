@@ -20,6 +20,7 @@ import math
 import re
 import zlib
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -148,14 +149,152 @@ class CohereTranscriber:
         span = mute_audio(audio[offset : int(end * SAMPLE_RATE)], mute, start)
         words: list[tuple[str, float, float]] = []
         for chunk_start, chunk_end in self.quiet_chunks(span):
-            text, truncated = self._generate(span[chunk_start:chunk_end], language)
             chunk_from = (offset + chunk_start) / SAMPLE_RATE
             chunk_to = (offset + chunk_end) / SAMPLE_RATE
+            text, truncated, chunk_words = self._chunk_words(
+                span[chunk_start:chunk_end], chunk_from, chunk_to, language
+            )
             reason = suspect_reason(text, chunk_to - chunk_from, truncated)
             if reason:
                 self.suspects.append(Suspect(chunk_from, chunk_to, reason, text))
-            words.extend(spread_words(text, chunk_from, chunk_to))
+            words.extend(chunk_words)
         return words
+
+    def _chunk_words(
+        self, chunk: np.ndarray, start: float, end: float, language: str
+    ) -> tuple[str, bool, list[tuple[str, float, float]]]:
+        """Text of one chunk, whether it hit the token limit, and its timed words."""
+        text, truncated = self._generate(chunk, language)
+        return text, truncated, spread_words(text, start, end)
+
+
+COHERE2_MODEL = "CohereLabs/cohere-transcribe-2.0"
+# Keeps fillers ("äh") and repeated words; "clean" drops them, which suits dictation
+COHERE2_TRANSCRIPT_MODE = "verbatim"
+
+
+class Cohere2Transcriber(CohereTranscriber):
+    """Cohere Transcribe 2.0, with word times from its own alignment heads.
+
+    Needs transformers with ``cohere_asr_v2`` (on main, in no release yet) and
+    torchaudio. Run it per speaker turn (``--speakers``): on a chunk holding two
+    voices it was seen to transcribe only one (mds/OPEN_POINTS.md, section I).
+
+    Word times come from the word boundary head (10 ms), refined from the CTC
+    head's 80 ms frames. Cohere has evaluated them on English, French and Dutch
+    only.
+    """
+
+    def __init__(self, model_id: str, device: str, dtype: torch.dtype):
+        super().__init__(model_id, device, dtype)
+        # The aligner has its own vocabulary in alignment_tokenizer/. Loaded by
+        # name with HF_HUB_OFFLINE=1, transformers fails to find it and silently
+        # falls back to the main tokenizer, which gives wrong word times. Load
+        # it from the local snapshot instead. (The fallback warning still prints
+        # while the processor loads; the tokenizer is replaced right here.)
+        from huggingface_hub import snapshot_download
+        from transformers import AutoTokenizer
+
+        root = Path(model_id)
+        if not root.is_dir():
+            root = Path(snapshot_download(model_id, allow_patterns=["alignment_tokenizer/*"]))
+        self.processor.alignment_tokenizer = AutoTokenizer.from_pretrained(
+            root / "alignment_tokenizer"
+        )
+
+    def _inputs(self, audio: np.ndarray, language: str):
+        inputs = self.processor.apply_transcription_request(
+            audio, language=language, transcript_mode=COHERE2_TRANSCRIPT_MODE
+        )
+        return inputs.to(self.device, dtype=self.dtype)
+
+    def _generate(self, audio: np.ndarray, language: str) -> tuple[str, bool]:
+        inputs = self._inputs(audio, language)
+        with torch.inference_mode():
+            generated = self.model.generate(**inputs)
+        text = self.processor.decode(
+            generated, skip_special_tokens=True, audio_chunk_index=inputs["audio_chunk_index"]
+        )
+        return (text[0] if isinstance(text, list) else text).strip(), self._truncated(generated)
+
+    def _chunk_words(
+        self, chunk: np.ndarray, start: float, end: float, language: str
+    ) -> tuple[str, bool, list[tuple[str, float, float]]]:
+        inputs = self._inputs(chunk, language)
+        with torch.inference_mode():
+            # The checkpoint's generation config caps the output at 512 tokens
+            # (MAX_NEW_TOKENS); passing max_new_tokens too warns on every chunk.
+            out = self.model.generate(**inputs, return_alignment_logits=True)
+        rows = self.processor.decode(out.sequences, skip_special_tokens=True)
+        aligned = self.processor.align_word_timestamps(
+            rows, out.alignment_logits, inputs["attention_mask"], language=language,
+            audio_chunk_index=inputs["audio_chunk_index"],
+        )
+        aligned = aligned[0] if isinstance(aligned, list) else aligned
+        text = aligned["text"].strip()
+        return text, self._truncated(out.sequences), timed_words(text, aligned, start, end)
+
+
+def timed_words(
+    text: str, aligned: dict, start: float, end: float
+) -> list[tuple[str, float, float]]:
+    """Every word of ``text`` with a time, shifted by ``start`` and kept in ``[start, end]``.
+
+    ``align_word_timestamps`` leaves out words without a CTC label (punctuation
+    alone) and lists words it could not time; those are spread over the gap
+    between their timed neighbours, so no text is lost. If the aligned words do
+    not match the text one for one, the whole chunk falls back to spread_words.
+    """
+    timed = [(w["text"], w["timestamp"]) for w in aligned.get("chunks", [])]
+    untimed = {w["index"]: w["text"] for w in aligned.get("unaligned_words") or []}
+    slots: list[tuple[str, tuple[float, float] | None]] = []
+    it = iter(timed)
+    for index in range(len(timed) + len(untimed)):
+        if index in untimed:
+            slots.append((untimed[index], None))
+        else:
+            word, (s, e) = next(it)
+            slots.append((word, (start + s, start + e)))
+    tokens = text.split()
+    if [word for word, _ in slots] != tokens:
+        # e.g. a punctuation-only token that was left out: keep the timed
+        # words in place and give each untimed token a share of its gap
+        slots = _merge_untimed(tokens, slots)
+        if slots is None:
+            return spread_words(text, start, end)
+    words: list[tuple[str, float, float]] = []
+    index = 0
+    while index < len(slots):
+        word, times = slots[index]
+        if times is not None:
+            s, e = max(start, min(times[0], end)), max(start, min(times[1], end))
+            words.append((word, s, max(s, e)))
+            index += 1
+            continue
+        run_end = index
+        while run_end < len(slots) and slots[run_end][1] is None:
+            run_end += 1
+        gap_from = words[-1][2] if words else start
+        gap_to = slots[run_end][1][0] if run_end < len(slots) else end
+        gap_to = max(gap_from, min(gap_to, end))
+        words.extend(spread_words(" ".join(w for w, _ in slots[index:run_end]), gap_from, gap_to))
+        index = run_end
+    return words
+
+
+def _merge_untimed(
+    tokens: list[str], slots: list[tuple[str, tuple[float, float] | None]]
+) -> list[tuple[str, tuple[float, float] | None]] | None:
+    """Walk ``tokens`` and take times from ``slots`` where the word matches."""
+    merged: list[tuple[str, tuple[float, float] | None]] = []
+    position = 0
+    for token in tokens:
+        if position < len(slots) and slots[position][0] == token:
+            merged.append(slots[position])
+            position += 1
+        else:
+            merged.append((token, None))
+    return merged if position == len(slots) else None
 
 
 def spread_words(text: str, start: float, end: float) -> list[tuple[str, float, float]]:

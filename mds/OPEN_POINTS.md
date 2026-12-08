@@ -221,7 +221,7 @@ public:
   `git reflog expire --expire=now --all && git gc --prune=now`. A push from an
   old clone would put the scrubbed history back.
 
-## I. Cohere Transcribe 2.0 — first look (2026-12-08), not integrated
+## I. Cohere Transcribe 2.0 — first look (2026-12-08), wired in for testing
 
 `CohereLabs/cohere-transcribe-2.0` (2B, Apache 2.0, German among 14 languages)
 was tried against the production fine-tune on the Mac. No Swiss German
@@ -267,9 +267,19 @@ Observations:
   up, they would replace `spread_words` estimates and allow forced alignment
   of corrected transcripts.
 
-Next, if pursued: run 2.0 per turn on the checked real-interview reference
-(the gate); integrate as an engine option once a transformers release carries
-it. Windows would need the `optimum-intel` pin from F2 gone first.
+**Wired in (branch `cohere-2-first-look`, Mac only).** `-e cohere2` in
+`transcribe.py` and "Cohere 2.0" in the `interview.py` wizard:
+`Cohere2Transcriber` in `cohere_engine.py`, verbatim, bf16 on MPS, same
+quiet-point chunks and suspect checks as `cohere`, word times from the aligner
+(`timed_words`; untimed words are spread over their gap). It prints a note when
+run without `--speakers`. `pyproject.toml` pins transformers to git commit
+`4d3c8dc` on darwin only and overrides gliner's `<5.23` cap there; name
+flagging gave the same 53 flags on the demo as before. Windows keeps 5.5.4.
+
+Next: run it with `--speakers` on the checked real-interview reference (the
+gate). Before merging to `main`, replace the git pin with the first
+transformers release that carries `cohere_asr_v2`, and check that gliner
+still loads. Windows would need the `optimum-intel` pin from F2 gone first.
 
 ---
 

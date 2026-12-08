@@ -11,6 +11,7 @@ from cohere_engine import (
     speaker_spans,
     spread_words,
     suspect_reason,
+    timed_words,
 )
 from diarization import Interval
 
@@ -134,3 +135,44 @@ def test_place_interjections_moves_them_to_the_nearest_sentence_end():
     )
     assert [source for source, _ in placed].count(-1) == len(host)
     assert place_interjections(host, [[]]) == [(-1, w) for w in host]
+
+
+def _aligned(*words, unaligned=()):
+    return {
+        "chunks": [{"text": w, "timestamp": (s, e)} for w, s, e in words],
+        "unaligned_words": [{"text": w, "index": i} for w, i in unaligned],
+    }
+
+
+def test_timed_words_shifts_aligner_times_by_chunk_start():
+    words = timed_words("Gut, dann.", _aligned(("Gut,", 0.05, 0.32), ("dann.", 0.57, 0.83)), 100.0, 108.0)
+
+    assert words == [("Gut,", pytest.approx(100.05), pytest.approx(100.32)),
+                     ("dann.", pytest.approx(100.57), pytest.approx(100.83))]
+
+
+def test_timed_words_spreads_unaligned_words_over_their_gap():
+    aligned = _aligned(("Ich", 0.0, 0.2), ("ja.", 1.0, 1.2), unaligned=[("Rychenberg", 1)])
+
+    words = timed_words("Ich Rychenberg ja.", aligned, 0.0, 2.0)
+
+    assert [w for w, _, _ in words] == ["Ich", "Rychenberg", "ja."]
+    assert words[1][1] == pytest.approx(0.2) and words[1][2] == pytest.approx(1.0)
+
+
+def test_timed_words_keeps_tokens_the_aligner_left_out():
+    # A punctuation-only token has no CTC label and is missing from "chunks"
+    aligned = _aligned(("Also", 0.0, 0.3), ("gut.", 0.6, 0.9))
+
+    words = timed_words("Also – gut.", aligned, 5.0, 6.0)
+
+    assert [w for w, _, _ in words] == ["Also", "–", "gut."]
+    assert 5.3 <= words[1][1] <= words[1][2] <= 5.6
+
+
+def test_timed_words_clamps_to_chunk_and_falls_back_on_mismatch():
+    clamped = timed_words("Ende.", _aligned(("Ende.", 1.8, 2.4)), 0.0, 2.0)
+    assert clamped == [("Ende.", pytest.approx(1.8), pytest.approx(2.0))]
+
+    # Aligned words that are not in the text: spread over the chunk instead
+    assert timed_words("eins zwei", _aligned(("drei", 0.0, 0.5)), 0.0, 1.0) == spread_words("eins zwei", 0.0, 1.0)

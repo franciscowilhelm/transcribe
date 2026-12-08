@@ -245,6 +245,8 @@ def ask_plan(q, files: list[Path]) -> Plan:
             choices=[
                 q.Choice("Cohere (Swiss German, recommended for interviews)", value="cohere"),
                 q.Choice("Whisper Swiss German (hf)", value="hf"),
+                *([q.Choice("Cohere 2.0 (base model, verbatim, experimental)", value="cohere2")]
+                  if sys.platform == "darwin" else []),
             ],
         ).unsafe_ask()
         plan.speakers = q.text(

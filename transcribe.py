@@ -36,6 +36,8 @@ from pywhispercpp.model import pw
 
 CPP_MODELS = ["tiny", "base", "small", "medium", "large", "large-v3", "turbo"]
 CPP_DEFAULT_MODEL = "large-v3"
+# Engines that transcribe per span through cohere_engine (suspect checks included)
+COHERE_ENGINES = ("cohere", "cohere2")
 
 
 @dataclass
@@ -604,11 +606,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "-e", "--engine",
         default="hf",
-        choices=["hf", "cpp", "cohere", "granite"],
+        choices=["hf", "cpp", "cohere", "cohere2", "granite"],
         help=(
             "hf: Hugging Face Whisper checkpoint (default); cpp: whisper.cpp; "
             "cohere: Cohere Transcribe Swiss German fine-tune (word times are "
-            "estimates within each turn/chunk); granite: Granite Speech Plus via "
+            "estimates within each turn/chunk); cohere2: Cohere Transcribe 2.0, base "
+            "model, verbatim, word times from its aligner (experimental, Mac only; "
+            "use with --speakers); granite: Granite Speech Plus via "
             "MLX (Apple Silicon only)"
         ),
     )
@@ -735,12 +739,17 @@ def main():
         model = args.model or CPP_DEFAULT_MODEL
         if model not in CPP_MODELS:
             parser.error(f"--engine cpp needs one of: {', '.join(CPP_MODELS)}")
-    elif args.engine == "cohere":
-        from cohere_engine import COHERE_MODEL
+    elif args.engine in COHERE_ENGINES:
+        from cohere_engine import COHERE2_MODEL, COHERE_MODEL
 
         if language is None:
-            parser.error("--engine cohere has no language detection; pass -l (e.g. -l de)")
-        model = args.model or COHERE_MODEL
+            parser.error(f"--engine {args.engine} needs -l (e.g. -l de)")
+        model = args.model or (COHERE2_MODEL if args.engine == "cohere2" else COHERE_MODEL)
+        if args.engine == "cohere2" and not diarize:
+            print(
+                "Note: without --speakers, cohere2 may transcribe only one voice where "
+                "a chunk holds two (mds/OPEN_POINTS.md, section I)."
+            )
     elif args.engine == "granite":
         from granite_engine import GRANITE_MODEL
 
@@ -763,13 +772,18 @@ def main():
                 args.diarizer,
             )
 
-        if args.engine == "cohere":
-            from cohere_engine import CohereTranscriber
+        if args.engine in COHERE_ENGINES:
+            from cohere_engine import Cohere2Transcriber, CohereTranscriber
             from hf_transcribe import select_device
 
             device, dtype = select_device("mps" if args.device == "metal" else args.device)
+            if args.engine == "cohere2" and device == "mps":
+                import torch
+
+                dtype = torch.bfloat16  # the checkpoint's own; fp16 untried for 2.0 on MPS
             print(f"Loading {model} on {device} ({dtype})...")
-            transcriber = CohereTranscriber(model, device, dtype)
+            cls = Cohere2Transcriber if args.engine == "cohere2" else CohereTranscriber
+            transcriber = cls(model, device, dtype)
             if diarize:
                 labelled = cohere_speaker_words(
                     transcriber, audio, exclusive, language, speaker_names,
@@ -789,7 +803,7 @@ def main():
             )
 
         if diarize:
-            if args.engine != "cohere":
+            if args.engine not in COHERE_ENGINES:
                 labelled = diarization.assign_speakers(
                     diarization.words_from_tuples(timed), exclusive, regular, speaker_names
                 )
@@ -801,13 +815,13 @@ def main():
                 "language": language,
                 "word_times": (
                     "spread within each diarized turn" if args.engine == "cohere"
-                    else "aligned"
+                    else "aligned"  # cohere2: its own alignment heads
                 ),
                 "diarization_model": diarization.DIARIZERS[args.diarizer],
                 "num_speakers": num_speakers,
                 "speaker_names": speaker_names,
             }
-            if args.engine == "cohere":
+            if args.engine in COHERE_ENGINES:
                 metadata["suspect_spans"] = [asdict(s) for s in transcriber.suspects]
             suffix, content, warnings = render_speaker_output(
                 labelled, exclusive, regular, args.format, metadata
@@ -823,7 +837,7 @@ def main():
                 language, model,
             )
             count = f"{len(segments)} segments"
-        if args.engine == "cohere":
+        if args.engine in COHERE_ENGINES:
             suspects = transcriber.suspects
             warnings.extend(suspect_warnings(suspects))
     except (RuntimeError, ValueError) as error:
