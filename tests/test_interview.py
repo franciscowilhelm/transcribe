@@ -173,3 +173,12 @@ def test_ask_speaker_names_defaults_and_overrides(tmp_path, capsys):
     assert plan.speaker_names[transcript] == {"SPEAKER_00": "Interviewer", "SPEAKER_01": "Lehrling"}
     assert q.asked[0][2]["default"] == "Interviewerin"
     assert "SPEAKER_01: Ja, gern." in capsys.readouterr().out
+
+
+def test_default_engine_is_cohere2_on_apple_silicon_only(monkeypatch):
+    monkeypatch.setattr(interview.sys, "platform", "darwin")
+    monkeypatch.setattr(interview.platform, "machine", lambda: "arm64")
+    assert interview.default_engine() == "cohere2" and Plan().engine == "cohere2"
+    monkeypatch.setattr(interview.sys, "platform", "win32")
+    monkeypatch.setattr(interview.platform, "machine", lambda: "AMD64")
+    assert interview.default_engine() == "cohere" and Plan().engine == "cohere"

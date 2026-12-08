@@ -12,9 +12,11 @@ Part II holds points tied to one backend.
   There is no Swiss German dialect in the material. The Swiss German fine-tunes
   are therefore doing ordinary German ASR on accented speech, not
   dialect-to-Standard-German normalization. Consequences are in B1.
-- **Production path.** `interview.py` defaults to `-e cohere --speakers`
-  (`Flurin17/cohere-transcribe-swiss-german`, one transcription per diarized
-  speaker turn), diarized by Nemotron on the Mac and pyannote on Windows
+- **Production path.** `interview.py` defaults to `-e cohere2 --speakers` on
+  the Mac (Cohere Transcribe 2.0, base model; decided 2026-12-08, see I) and to
+  `-e cohere --speakers` elsewhere
+  (`Flurin17/cohere-transcribe-swiss-german`); both transcribe once per diarized
+  speaker turn, diarized by Nemotron on the Mac and pyannote on Windows
   (decided 2026-11-23 by a blind listening test; see the README). `transcribe.py` alone defaults to `-e hf`
   (`Flurin17/whisper-large-v3-turbo-swiss-german`).
 - **Model choice** between those two is being made by students reviewing 5-min
@@ -221,7 +223,7 @@ public:
   `git reflog expire --expire=now --all && git gc --prune=now`. A push from an
   old clone would put the scrubbed history back.
 
-## I. Cohere Transcribe 2.0 — first look (2026-12-08), wired in for testing
+## I. Cohere Transcribe 2.0 — Mac default since 2026-12-08
 
 `CohereLabs/cohere-transcribe-2.0` (2B, Apache 2.0, German among 14 languages)
 was tried against the production fine-tune on the Mac. No Swiss German
@@ -276,14 +278,25 @@ run without `--speakers`. `pyproject.toml` pins transformers to git commit
 `4d3c8dc` on darwin only and overrides gliner's `<5.23` cap there; name
 flagging gave the same 53 flags on the demo as before. Windows keeps 5.5.4.
 
-Next: run it with `--speakers` on the checked real-interview reference (the
-gate). `compare_transcripts.py CORRECTED COHERE1 COHERE2` writes a local HTML
-report of every passage where the three differ, grouped by what the difference
-suggests (e.g. "Cohere 2 differs, the correction kept Cohere 1": a Cohere 2
-error or a missed Cohere 1 error), with estimated times for listening. Use it
-rather than WER: the corrected references were made from Cohere 1 output. Before merging to `main`, replace the git pin with the first
-transformers release that carries `cohere_asr_v2`, and check that gliner
-still loads. Windows would need the `optimum-intel` pin from F2 gone first.
+**Decision (2026-12-08).** Spot-checked with `compare_transcripts.py` on three
+real interviews (Cohere 1 raw, Cohere 1 corrected, Cohere 2 raw), 2.0 is
+clearly better. It also caught at least one Cohere 1 error the correction had
+missed. Its remaining errors are Swiss pronunciations a Standard German
+speaker would not use (e.g. *ch*). It may do worse on thicker accents than
+these three. It is now the `interview.py` default on the Mac; switch to a
+Swiss German fine-tune of 2.0 once one is published.
+
+`compare_transcripts.py CORRECTED COHERE1 COHERE2` writes the local HTML
+report used for this: every passage where the three differ, grouped by what
+the difference suggests (e.g. "Cohere 2 differs, the correction kept Cohere
+1": a Cohere 2 error or a missed Cohere 1 error), with estimated times for
+listening. Prefer it to WER, since the corrected references were made from
+Cohere 1 output.
+
+**Still open.** Before merging to `main`, replace the git pin with the first
+transformers release that carries `cohere_asr_v2`, and check that gliner still
+loads. Windows needs the `optimum-intel` pin from F2 gone before it can run
+2.0.
 
 ---
 

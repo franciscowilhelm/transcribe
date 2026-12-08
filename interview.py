@@ -44,7 +44,7 @@ class Plan:
 
     audio: list[Path] = field(default_factory=list)       # to transcribe
     transcripts: list[Path] = field(default_factory=list)  # every transcript, in order
-    engine: str = "cohere"
+    engine: str = field(default_factory=lambda: default_engine())
     speakers: str = "2"
     diarizer: str = field(default_factory=lambda: default_diarizer())
     language: str = "de"
@@ -60,10 +60,21 @@ class Plan:
     speaker_names: dict[Path, dict[str, str]] = field(default_factory=dict)
 
 
+def apple_silicon() -> bool:
+    return sys.platform == "darwin" and platform.machine() == "arm64"
+
+
+def default_engine() -> str:
+    """Cohere Transcribe 2.0 on the Mac (decided 2026-12-08 by spot-checking three real
+    interviews against corrected transcripts; mds/OPEN_POINTS.md, section I). It needs
+    transformers from git, which only the Mac has, so elsewhere the Swiss fine-tune of
+    Cohere 1."""
+    return "cohere2" if apple_silicon() else "cohere"
+
+
 def default_diarizer() -> str:
     """Same as ``diarization.DEFAULT_DIARIZER``, without importing torch for the wizard."""
-    apple_silicon = sys.platform == "darwin" and platform.machine() == "arm64"
-    return "nemotron" if apple_silicon else "pyannote"
+    return "nemotron" if apple_silicon() else "pyannote"
 
 
 def script(name: str) -> list[str]:
@@ -243,10 +254,14 @@ def ask_plan(q, files: list[Path]) -> Plan:
         plan.engine = q.select(
             "Engine:",
             choices=[
-                q.Choice("Cohere (Swiss German, recommended for interviews)", value="cohere"),
+                *([q.Choice("Cohere 2.0 (verbatim, recommended for interviews)", value="cohere2")]
+                  if apple_silicon() else []),
+                q.Choice(
+                    "Cohere 1, Swiss German fine-tune"
+                    + ("" if apple_silicon() else " (recommended for interviews)"),
+                    value="cohere",
+                ),
                 q.Choice("Whisper Swiss German (hf)", value="hf"),
-                *([q.Choice("Cohere 2.0 (base model, verbatim, experimental)", value="cohere2")]
-                  if sys.platform == "darwin" else []),
             ],
         ).unsafe_ask()
         plan.speakers = q.text(

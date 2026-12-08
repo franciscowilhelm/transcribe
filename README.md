@@ -6,7 +6,8 @@ is on; no audio or transcript leaves it.
 
 The main setup has three parts:
 
-1. **Transcription:** a Swiss German fine-tune of Cohere Transcribe.
+1. **Transcription:** Cohere Transcribe 2.0 on Apple Silicon, a Swiss German fine-tune
+   of Cohere Transcribe 1 elsewhere.
 2. **Speaker labels:** NVIDIA Nemotron 3 Diarization on Apple Silicon, pyannote
    Community-1 elsewhere.
 3. **Name flags (PII check):** two GLiNER models and spaCy find names, and an optional
@@ -23,7 +24,22 @@ Open questions and decisions are tracked in [mds/OPEN_POINTS.md](mds/OPEN_POINTS
 `interview.py` runs this setup end to end; the sections further down give each step's
 options and measurements.
 
-### Transcription: Cohere Transcribe, Swiss German fine-tune
+### Transcription: Cohere Transcribe 2.0 (Mac)
+
+[`CohereLabs/cohere-transcribe-2.0`](https://huggingface.co/CohereLabs/cohere-transcribe-2.0)
+(`-e cohere2`) is the default on Apple Silicon. It is the base model, with no Swiss
+German fine-tune yet, run in verbatim mode (fillers and repeated words kept) and one
+speaker turn at a time. Spot-checked on three real interviews against transcripts
+corrected from the Cohere 1 fine-tune, it was better overall; its errors cluster in
+Swiss pronunciation that Standard German speakers would not use (such as *ch*). Word
+times come from the model's own aligner instead of being estimated. Use it with
+`--speakers`: on a stretch holding two voices it was seen to transcribe only one. It
+needs transformers from git (pinned in `pyproject.toml` for the Mac only), so Windows
+keeps the Cohere 1 fine-tune below. The weights are a 4.3 GB download, Apache 2.0.
+Details and measurements are in [mds/OPEN_POINTS.md](mds/OPEN_POINTS.md), section I;
+`compare_transcripts.py` makes the spot-check report.
+
+### Transcription: Cohere Transcribe 1, Swiss German fine-tune
 
 [`Flurin17/cohere-transcribe-swiss-german`](https://huggingface.co/Flurin17/cohere-transcribe-swiss-german)
 is a fine-tune of Cohere Transcribe that writes Swiss German speech as Standard German
@@ -112,11 +128,11 @@ interviews can go through together, so a name found in one is flagged in all. Th
 wizard pauses before flagging, because flags must match the final `.txt`: correct
 the transcript first, then run the wizard again on the `_transcript.txt` files.
 
-The same steps by hand: Cohere with speaker labels, then a Word document for
-checking against the audio:
+The same steps by hand: Cohere with speaker labels (`-e cohere2` on the Mac,
+`-e cohere` elsewhere), then a Word document for checking against the audio:
 
 ```bash
-uv run transcribe.py interview.m4a -e cohere --speakers 2
+uv run transcribe.py interview.m4a -e cohere2 --speakers 2
 ```
 
 ```bash
@@ -243,14 +259,14 @@ uv run pytest
 
 `transcribe.py` has three main engines:
 
-| | `--engine hf` (default) | `--engine cohere` | `--engine cpp` |
-|---|---|---|---|
-| Model | `Flurin17/whisper-large-v3-turbo-swiss-german` (any HF Whisper ID via `-m`) | `Flurin17/cohere-transcribe-swiss-german` | whisper.cpp `large-v3` (`tiny` … `turbo` via `-m`) |
-| Best for | Swiss German speech → Standard German | Swiss German speech → Standard German | Standard German, English, other languages |
-| Word times | aligned from attention | estimated within each turn/chunk | whisper.cpp token times |
-| Devices | MPS, CUDA, XPU, CPU | MPS, CUDA, CPU | Metal, CUDA, CPU |
-| Speed (M4 Pro, 5 min interview) | ~21x real-time | ~22x; ~8x with `--speakers` | ~12x real-time |
-| Speed (RTX 3080 Ti, CUDA, bf16) | — | ~24–26x with `--speakers` (two interviews) | — |
+| | `--engine hf` (default) | `--engine cohere` | `--engine cohere2` | `--engine cpp` |
+|---|---|---|---|---|
+| Model | `Flurin17/whisper-large-v3-turbo-swiss-german` (any HF Whisper ID via `-m`) | `Flurin17/cohere-transcribe-swiss-german` | `CohereLabs/cohere-transcribe-2.0` | whisper.cpp `large-v3` (`tiny` … `turbo` via `-m`) |
+| Best for | Swiss German speech → Standard German | Swiss German speech → Standard German | Swiss-accented Standard German, verbatim (interview default on the Mac) | Standard German, English, other languages |
+| Word times | aligned from attention | estimated within each turn/chunk | from the model's aligner (10 ms head) | whisper.cpp token times |
+| Devices | MPS, CUDA, XPU, CPU | MPS, CUDA, CPU | MPS, CPU (Mac only: needs transformers from git) | Metal, CUDA, CPU |
+| Speed (M4 Pro, 5 min interview) | ~21x real-time | ~22x; ~8x with `--speakers` | ~9x with `--speakers` (3 min demo) | ~12x real-time |
+| Speed (RTX 3080 Ti, CUDA, bf16) | — | ~24–26x with `--speakers` (two interviews) | — | — |
 
 All engines share every other option:
 
