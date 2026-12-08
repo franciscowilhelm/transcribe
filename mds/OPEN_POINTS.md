@@ -277,7 +277,11 @@ run without `--speakers`. `pyproject.toml` pins transformers to git commit
 flagging gave the same 53 flags on the demo as before. Windows keeps 5.5.4.
 
 Next: run it with `--speakers` on the checked real-interview reference (the
-gate). Before merging to `main`, replace the git pin with the first
+gate). `compare_transcripts.py CORRECTED COHERE1 COHERE2` writes a local HTML
+report of every passage where the three differ, grouped by what the difference
+suggests (e.g. "Cohere 2 differs, the correction kept Cohere 1": a Cohere 2
+error or a missed Cohere 1 error), with estimated times for listening. Use it
+rather than WER: the corrected references were made from Cohere 1 output. Before merging to `main`, replace the git pin with the first
 transformers release that carries `cohere_asr_v2`, and check that gliner
 still loads. Windows would need the `optimum-intel` pin from F2 gone first.
 
