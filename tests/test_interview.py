@@ -175,10 +175,21 @@ def test_ask_speaker_names_defaults_and_overrides(tmp_path, capsys):
     assert "SPEAKER_01: Ja, gern." in capsys.readouterr().out
 
 
-def test_default_engine_is_cohere2_on_apple_silicon_only(monkeypatch):
-    monkeypatch.setattr(interview.sys, "platform", "darwin")
-    monkeypatch.setattr(interview.platform, "machine", lambda: "arm64")
+def test_default_engine_follows_cohere2_capability(monkeypatch):
+    monkeypatch.setattr(interview, "can_run_cohere2", lambda: True)
     assert interview.default_engine() == "cohere2" and Plan().engine == "cohere2"
-    monkeypatch.setattr(interview.sys, "platform", "win32")
-    monkeypatch.setattr(interview.platform, "machine", lambda: "AMD64")
+    monkeypatch.setattr(interview, "can_run_cohere2", lambda: False)
     assert interview.default_engine() == "cohere" and Plan().engine == "cohere"
+
+
+def test_default_diarizer_follows_nemotron_capability(monkeypatch):
+    monkeypatch.setattr(interview, "apple_silicon", lambda: False)
+    monkeypatch.setattr(interview, "mlx_audio_available", lambda: False)
+    monkeypatch.setattr(interview, "has_nemotron3_diarization", lambda: True)
+    assert interview.default_diarizer() == "nemotron"
+    monkeypatch.setattr(interview, "has_nemotron3_diarization", lambda: False)
+    assert interview.default_diarizer() == "pyannote"
+    # MLX alone is enough on Apple Silicon, even without a transformers release.
+    monkeypatch.setattr(interview, "apple_silicon", lambda: True)
+    monkeypatch.setattr(interview, "mlx_audio_available", lambda: True)
+    assert interview.default_diarizer() == "nemotron"

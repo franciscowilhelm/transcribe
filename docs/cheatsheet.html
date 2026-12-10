@@ -263,10 +263,11 @@
       <thead><tr><th>Option</th><th>What it does</th></tr></thead>
       <tbody>
         <tr><td><code>-e hf</code></td><td>Default engine: Swiss German Whisper fine-tune (<code>Flurin17/whisper-large-v3-turbo-swiss-german</code>); any HF Whisper model via <code>-m</code>. Also runs on Intel iGPUs (<code>-d xpu</code>).</td></tr>
-        <tr><td><code>-e cohere</code></td><td>Cohere Transcribe Swiss German fine-tune (this workflow).</td></tr>
+        <tr><td><code>-e cohere</code></td><td>Cohere Transcribe Swiss German fine-tune.</td></tr>
+        <tr><td><code>-e cohere2</code></td><td>Cohere Transcribe 2.0, verbatim, with word times from its aligner (Mac and Linux; use with <code>--speakers</code>).</td></tr>
         <tr><td><code>-e cpp</code></td><td>whisper.cpp with stock OpenAI models (<code>-m tiny … large-v3, turbo</code>), for Standard German, English and other languages.</td></tr>
         <tr><td><code>-e granite</code></td><td>Granite Speech Plus via MLX, Apple Silicon only.</td></tr>
-        <tr><td><code>-s N|auto</code></td><td>Speaker labels with pyannote; works with every engine.</td></tr>
+        <tr><td><code>-s N|auto</code></td><td>Speaker labels with Nemotron 3 (Apple Silicon/Linux) or pyannote; works with every engine.</td></tr>
         <tr><td><code>--speaker-name SPEAKER_00=Name</code></td><td>Name a label already at transcription time (repeatable).</td></tr>
         <tr><td><code>-f txt|srt|vtt|json</code></td><td>Output format. <code>srt</code>/<code>vtt</code> subtitles carry the speaker; <code>json</code> keeps every word with time and speaker.</td></tr>
         <tr><td><code>-t</code>, <code>--timestamp-interval 60</code></td><td>Plain text with a <code>[mm:ss]</code> marker every 30 s (or 60 s). Ignored with <code>--speakers</code>.</td></tr>

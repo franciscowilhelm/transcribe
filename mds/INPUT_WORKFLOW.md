@@ -7,10 +7,14 @@ carry participant initials, out of tracked files.
 ## 0. One-time setup
 
 ```bash
-uv sync                 # macOS
+uv sync                 # macOS or Linux + NVIDIA
 uv sync --extra cuda    # Windows + NVIDIA
 uv sync --extra xpu     # Windows + Intel Arc/Xe
 ```
+
+On Linux the PyPI torch wheel already carries CUDA; no extra is needed. Nemotron
+Diarization then runs through Transformers on the GPU and needs no Hugging Face
+token.
 
 On Windows a plain `uv sync` or `uv run` installs CPU-only torch (`torch 2.11.0+cpu`),
 and Cohere and diarization then run on CPU. After `uv sync --extra cuda`, set
@@ -19,12 +23,14 @@ commands below keep the CUDA build, or write them as `uv run --extra cuda ...`.
 The LLM check is unaffected either way: it runs in the Strata or Ollama server,
 not in this project's torch.
 
-Diarization (`--speakers`) needs the pyannote Community-1 pipeline:
+On Windows the default diarizer is pyannote Community-1, which needs:
 
 1. Accept the access conditions at
    [pyannote/speaker-diarization-community-1](https://huggingface.co/pyannote/speaker-diarization-community-1).
 2. Create a read token at <https://huggingface.co/settings/tokens>.
 3. Export it (`HF_TOKEN`, kept in the untracked `.env`). Never commit it.
+
+On macOS and Linux the default is Nemotron 3 Diarization, which needs no token.
 
 Cohere Transcribe downloads ~4.1 GB on first use (CC BY-NC 4.0). The LLM check
 needs the Strata server running with `swift-iq2_xs` in `~/.pi/agent/models.json`
@@ -33,8 +39,8 @@ needs the Strata server running with `swift-iq2_xs` in `~/.pi/agent/models.json`
 ## 1. Transcribe with Cohere + 2-speaker diarization
 
 ```bash
-uv run transcribe.py input/interview_A.m4a -e cohere --speakers 2
-uv run transcribe.py input/interview_B.m4a -e cohere --speakers 2
+uv run transcribe.py input/interview_A.m4a -e cohere2 --speakers 2
+uv run transcribe.py input/interview_B.m4a -e cohere2 --speakers 2
 ```
 
 Writes `input/interview_A_transcript.txt` and `input/interview_B_transcript.txt` next
@@ -47,8 +53,9 @@ to the audio. Speakers come straight from pyannote, one timestamped line per tur
 Labels are numbered by first appearance, so read the `.txt` before naming anyone:
 `interview_A_transcript.txt` → likely `SPEAKER_00` = interviewer, `SPEAKER_01` =
 interviewee. Short backchannels ("Mhm.", "Ja.") appear as their own turns.
-`-e cohere` has no language detection: `-l de` is the default, pass it explicitly for
-other languages.
+`-e cohere` and `-e cohere2` have no language detection: `-l de` is the default, pass it
+explicitly for other languages. `-e cohere` still works on any platform; `-e cohere2`
+needs the transformers build that ships on macOS and Linux.
 
 Check the transcript against the audio now — flagging points at character positions in
 the `.txt`, so the text must be final before step 2.

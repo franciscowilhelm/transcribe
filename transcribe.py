@@ -1,19 +1,23 @@
 #!/usr/bin/env python3
 """
-Transcribe audio/video files with Whisper.
+Transcribe audio/video files with Whisper, Cohere Transcribe, or Granite.
 
-Two engines:
+Engines:
   hf   (default) Hugging Face checkpoint, by default the Swiss German fine-tune
        Flurin17/whisper-large-v3-turbo-swiss-german (Swiss German speech ->
        Standard German text). Runs on CUDA, Intel XPU, Apple MPS, or CPU.
   cpp  whisper.cpp (pywhispercpp) with the stock OpenAI models; the better
        choice for languages other than Swiss German. Metal, CUDA, CPU.
+  cohere   Cohere Transcribe Swiss German fine-tune; MPS, CUDA, XPU, CPU.
+  cohere2  Cohere Transcribe 2.0; needs transformers with cohere_asr_v2
+           (the Mac's pinned git build, or the 5.27+ release).
   granite  IBM Granite Speech Plus through mlx-audio (Apple Silicon only).
 
 ``--speakers N`` (or ``auto``) adds speaker diarization and labels every line
 or subtitle with its speaker. ``--diarizer`` picks NVIDIA Nemotron 3
-Diarization through MLX (the default on Apple Silicon) or pyannote Community-1
-(the default elsewhere).
+Diarization (through MLX on Apple Silicon, or Transformers wherever
+nemotron3_diarization is available) or pyannote Community-1. The default
+follows which of those is installed, not the operating system.
 """
 
 from __future__ import annotations
@@ -27,6 +31,7 @@ import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+import capabilities
 import diarization
 from console import force_utf8
 from diarization import format_timestamp
@@ -611,8 +616,8 @@ def build_parser() -> argparse.ArgumentParser:
             "hf: Hugging Face Whisper checkpoint (default); cpp: whisper.cpp; "
             "cohere: Cohere Transcribe Swiss German fine-tune (word times are "
             "estimates within each turn/chunk); cohere2: Cohere Transcribe 2.0, base "
-            "model, verbatim, word times from its aligner (experimental, Mac only; "
-            "use with --speakers); granite: Granite Speech Plus via "
+            "model, verbatim, word times from its aligner (needs transformers with "
+            "cohere_asr_v2; use with --speakers); granite: Granite Speech Plus via "
             "MLX (Apple Silicon only)"
         ),
     )
@@ -674,7 +679,8 @@ def build_parser() -> argparse.ArgumentParser:
         choices=sorted(diarization.DIARIZERS),
         help=(
             "Diarization model for --speakers: nemotron (NVIDIA Nemotron 3 Diarization "
-            "through MLX; Apple Silicon only, at most 8 speakers) or pyannote "
+            "through MLX on Apple Silicon or Transformers wherever "
+            "nemotron3_diarization is available, at most 8 speakers) or pyannote "
             f"(Community-1). Default here: {diarization.DEFAULT_DIARIZER}"
         ),
     )
@@ -732,6 +738,11 @@ def main():
     if args.diarizer and not diarize:
         parser.error("--diarizer needs --speakers")
     args.diarizer = args.diarizer or diarization.DEFAULT_DIARIZER
+    if args.diarizer == "nemotron" and not diarization.nemotron_available():
+        parser.error(
+            "--diarizer nemotron needs MLX (Apple Silicon) or transformers with "
+            "nemotron3_diarization; run `uv sync` or use --diarizer pyannote"
+        )
     if diarize and args.timestamps:
         print("Note: -t is ignored with --speakers; every turn carries its own timestamps.")
 
@@ -744,6 +755,11 @@ def main():
 
         if language is None:
             parser.error(f"--engine {args.engine} needs -l (e.g. -l de)")
+        if args.engine == "cohere2" and not capabilities.can_run_cohere2():
+            parser.error(
+                "--engine cohere2 needs transformers with cohere_asr_v2 and "
+                "torchaudio; run `uv sync` or use -e cohere"
+            )
         model = args.model or (COHERE2_MODEL if args.engine == "cohere2" else COHERE_MODEL)
         if args.engine == "cohere2" and not diarize:
             print(

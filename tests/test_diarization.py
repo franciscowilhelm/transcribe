@@ -173,6 +173,14 @@ def test_diarization_device_maps_transcribe_devices():
     assert choose_diarization_device("cpu") == "cpu"
 
 
+def test_diarization_device_can_use_xpu(monkeypatch):
+    monkeypatch.setattr(diarization, "xpu_available", lambda: True)
+    monkeypatch.setattr(diarization.torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(diarization, "warn_if_cuda_torch_missing", lambda: None)
+    assert choose_diarization_device("auto") == "xpu"
+    assert choose_diarization_device("xpu") == "xpu"
+
+
 def test_assign_speakers_ignores_trailing_pause_before_a_reply():
     # "starten?" is aligned at 63.10 but its end runs to the next word at 64.64,
     # across the pause into the other speaker's turn.
@@ -207,8 +215,11 @@ def test_warns_when_nvidia_gpu_but_cpu_torch(monkeypatch, capsys):
 
     monkeypatch.setattr(hf_transcribe.torch.cuda, "is_available", lambda: False)
     monkeypatch.setattr(hf_transcribe.shutil, "which", lambda name: "nvidia-smi")
-    assert choose_diarization_device("auto") in {"cpu", "mps"}
-    assert "uv sync --extra cuda" in capsys.readouterr().out
+    assert choose_diarization_device("auto") in {"cpu", "mps", "xpu"}
+    out = capsys.readouterr().out
+    assert "has no CUDA" in out and "uv sync" in out
+    if hf_transcribe.sys.platform == "win32":
+        assert "--extra cuda" in out
 
 
 def test_no_warning_without_nvidia_gpu(monkeypatch, capsys):
@@ -253,7 +264,7 @@ def test_probability_intervals_leave_silence_out_and_keep_the_longest_speakers()
 
 def test_run_diarization_dispatches_and_renames_speakers(monkeypatch):
     found = ([Interval(1.0, 2.0, "SLOT_3"), Interval(0.0, 1.0, "SLOT_5")], [])
-    monkeypatch.setattr(diarization, "run_nemotron", lambda audio, speakers: found)
+    monkeypatch.setattr(diarization, "run_nemotron", lambda audio, speakers, device: found)
 
     exclusive, _ = diarization.run_diarization(np.zeros(16), 2, "cpu", "nemotron")
 

@@ -1,10 +1,10 @@
 """Speaker diarization for transcribe.py ``--speakers``.
 
 A diarizer finds who spoke when: NVIDIA Nemotron 3 Diarization through MLX on
-Apple Silicon, pyannote Community-1 elsewhere (``--diarizer`` picks either).
-Each ASR word is then assigned to the speaker whose turn it overlaps most, and
-consecutive words are merged into speaker turns for the txt/srt/vtt/json
-renderers.
+Apple Silicon or through Transformers on Linux/NVIDIA, pyannote Community-1
+elsewhere (``--diarizer`` picks either). Each ASR word is then assigned to the
+speaker whose turn it overlaps most, and consecutive words are merged into
+speaker turns for the txt/srt/vtt/json renderers.
 """
 
 from __future__ import annotations
@@ -22,18 +22,30 @@ from typing import Any, Iterable
 import numpy as np
 import torch
 
-from hf_transcribe import SAMPLE_RATE, warn_if_cuda_torch_missing
+from capabilities import has_nemotron3_diarization, mlx_audio_available
+from hf_transcribe import SAMPLE_RATE, warn_if_cuda_torch_missing, xpu_available
 
 
 DIARIZATION_MODEL = "pyannote/speaker-diarization-community-1"
-NEMOTRON_MODEL = "mlx-community/Nemotron-3-Diarization"
+# The canonical checkpoint: Transformers wherever the release supports it, MLX
+# on the Mac.
+NEMOTRON_MODEL = "nvidia/Nemotron-3-Diarization"
+NEMOTRON_MLX_MODEL = "mlx-community/Nemotron-3-Diarization"
 NEMOTRON_MAX_SPEAKERS = 8
 # --diarizer name -> model
 DIARIZERS = {"pyannote": DIARIZATION_MODEL, "nemotron": NEMOTRON_MODEL}
-# Nemotron needs MLX. It placed speakers better than pyannote in a blind listening
-# test on three interviews (2026-11-23; see README, "Comparing speaker setups").
+# Nemotron placed speakers better than pyannote in a blind listening test on three
+# interviews (2026-11-23; see README, "Comparing speaker setups").
 APPLE_SILICON = sys.platform == "darwin" and platform.machine() == "arm64"
-DEFAULT_DIARIZER = "nemotron" if APPLE_SILICON else "pyannote"
+# Follow what is installed, not the operating system: MLX on Apple Silicon, or
+# any transformers release that carries nemotron3_diarization.
+_NEMOTRON_AVAILABLE = (APPLE_SILICON and mlx_audio_available()) or has_nemotron3_diarization()
+DEFAULT_DIARIZER = "nemotron" if _NEMOTRON_AVAILABLE else "pyannote"
+
+
+def nemotron_available() -> bool:
+    """Whether MLX or transformers can run Nemotron in this environment."""
+    return _NEMOTRON_AVAILABLE
 
 
 @dataclass
@@ -225,15 +237,22 @@ def words_from_tuples(words: Iterable[tuple[str, float, float]]) -> list[Word]:
 
 
 def choose_diarization_device(requested: str) -> str:
-    """Map a transcribe.py ``--device`` value to a device pyannote can use."""
+    """Pick the best available device for diarization.
+
+    Nemotron can use CUDA, XPU or MPS; pyannote still maps XPU to CPU below.
+    """
     if requested in {"auto", "xpu", "cuda"}:
         warn_if_cuda_torch_missing()
-    if requested in {"auto", "xpu"}:
+    if requested == "auto":
         if torch.cuda.is_available():
             return "cuda"
+        if xpu_available():
+            return "xpu"
         if sys.platform == "darwin" and torch.backends.mps.is_available():
             return "mps"
         return "cpu"
+    if requested == "xpu":
+        return "xpu" if xpu_available() else "cpu"
     return "mps" if requested == "metal" else requested
 
 
@@ -249,7 +268,7 @@ def run_diarization(
     time. ``num_speakers=None`` lets the diarizer estimate the speaker count.
     """
     if diarizer == "nemotron":
-        exclusive, regular = run_nemotron(audio, num_speakers)
+        exclusive, regular = run_nemotron(audio, num_speakers, device)
     elif diarizer == "pyannote":
         exclusive, regular = run_pyannote(audio, num_speakers, device)
     else:
@@ -307,29 +326,70 @@ def probability_intervals(
 
 
 def run_nemotron(
-    audio: np.ndarray, num_speakers: int | None
+    audio: np.ndarray, num_speakers: int | None, device: str = "cpu"
 ) -> tuple[list[Interval], list[Interval]]:
-    """Diarize with NVIDIA Nemotron 3 Diarization through MLX (Apple Silicon only)."""
+    """Diarize with NVIDIA Nemotron 3 Diarization.
+
+    Apple Silicon prefers MLX; everywhere Transformers can be used instead, on
+    ``device`` (CUDA, XPU, MPS or CPU).
+    """
     if num_speakers is not None and num_speakers > NEMOTRON_MAX_SPEAKERS:
         raise RuntimeError(f"Nemotron handles at most {NEMOTRON_MAX_SPEAKERS} speakers")
-    if sys.platform != "darwin":
-        raise RuntimeError(
-            "The nemotron diarizer runs through MLX on Apple Silicon only; "
-            "use --diarizer pyannote on this machine"
-        )
+    if APPLE_SILICON and mlx_audio_available():
+        return run_nemotron_mlx(audio, num_speakers)
+    return run_nemotron_transformers(audio, num_speakers, device)
+
+
+def run_nemotron_mlx(
+    audio: np.ndarray, num_speakers: int | None
+) -> tuple[list[Interval], list[Interval]]:
+    """Diarize with Nemotron 3 Diarization through MLX (Apple Silicon)."""
     try:
         import mlx.core as mx
         from mlx_audio.vad import load
     except ImportError as error:  # also raised when no Metal device is reachable
         raise RuntimeError(f"Could not load MLX for the nemotron diarizer: {error}") from error
 
-    print(f"Diarizing with {NEMOTRON_MODEL} on MLX...", flush=True)
-    model = load(NEMOTRON_MODEL, strict=True)
+    print(f"Diarizing with {NEMOTRON_MLX_MODEL} on MLX...", flush=True)
+    model = load(NEMOTRON_MLX_MODEL, strict=True)
     result = model.generate(audio, sample_rate=SAMPLE_RATE)
     probabilities = np.array(result.speaker_probs.astype(mx.float32))
     processor = model.config.processor_config
     frame_seconds = (
         processor.hop_length * model.config.output_subsampling_factor / processor.sampling_rate
+    )
+    return probability_intervals(probabilities, frame_seconds, num_speakers)
+
+
+def run_nemotron_transformers(
+    audio: np.ndarray, num_speakers: int | None, device: str
+) -> tuple[list[Interval], list[Interval]]:
+    """Diarize with Nemotron 3 Diarization through Transformers (CUDA/XPU/CPU)."""
+    try:
+        from transformers import AutoModelForAudioFrameClassification, AutoProcessor
+    except ImportError as error:
+        raise RuntimeError(
+            "transformers is not installed; run `uv sync`"
+        ) from error
+
+    print(f"Diarizing with {NEMOTRON_MODEL} on {device}...", flush=True)
+    processor = AutoProcessor.from_pretrained(NEMOTRON_MODEL)
+    model = AutoModelForAudioFrameClassification.from_pretrained(
+        NEMOTRON_MODEL, low_cpu_mem_usage=True
+    )
+    model = model.to(device)
+    if device == "cpu" and model.dtype != torch.float32:
+        model = model.to(torch.float32)
+    model.eval()
+
+    sampling_rate = processor.feature_extractor.sampling_rate
+    inputs = processor(audio, sampling_rate=sampling_rate, return_tensors="pt")
+    inputs = inputs.to(model.device, dtype=model.dtype)
+    with torch.inference_mode():
+        logits = model(**inputs).logits
+    probabilities = logits.sigmoid().float()[0].cpu().numpy()
+    frame_seconds = (
+        processor.feature_extractor.hop_length / sampling_rate
     )
     return probability_intervals(probabilities, frame_seconds, num_speakers)
 
@@ -351,6 +411,13 @@ def run_pyannote(
             raise RuntimeError("pyannote.audio is not installed; run `uv sync`") from error
 
     set_telemetry_metrics(False)
+    if device == "xpu":
+        print(
+            "Note: pyannote diarization runs on CPU with an Intel GPU; "
+            "use --diarizer nemotron for the GPU.",
+            flush=True,
+        )
+        device = "cpu"
     token = os.environ.get("HF_TOKEN")
     try:
         pipeline = Pipeline.from_pretrained(DIARIZATION_MODEL, token=token)

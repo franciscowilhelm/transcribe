@@ -23,6 +23,11 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from capabilities import (
+    can_run_cohere2,
+    has_nemotron3_diarization,
+    mlx_audio_available,
+)
 from console import force_utf8
 
 HERE = Path(__file__).resolve().parent
@@ -64,17 +69,32 @@ def apple_silicon() -> bool:
     return sys.platform == "darwin" and platform.machine() == "arm64"
 
 
+def cohere2_available() -> bool:
+    """Whether the installed transformers and torchaudio support Cohere 2.0.
+
+    A capability check rather than a platform check: a Windows or Linux box with
+    transformers 5.27+ and torchaudio can run Cohere 2.0 just like the Mac.
+    Windows currently resolves 5.5.4 and no torchaudio, so it falls back to the
+    Swiss fine-tune of Cohere 1.
+    """
+    return can_run_cohere2()
+
+
 def default_engine() -> str:
-    """Cohere Transcribe 2.0 on the Mac (decided 2026-12-08 by spot-checking three real
-    interviews against corrected transcripts; mds/OPEN_POINTS.md, section I). It needs
-    transformers from git, which only the Mac has, so elsewhere the Swiss fine-tune of
-    Cohere 1."""
-    return "cohere2" if apple_silicon() else "cohere"
+    """Cohere Transcribe 2.0 where the installed transformers supports it (decided
+    2026-12-08 by spot-checking three real interviews against corrected transcripts;
+    mds/OPEN_POINTS.md, section I). Elsewhere, the Swiss fine-tune of Cohere 1."""
+    return "cohere2" if cohere2_available() else "cohere"
 
 
 def default_diarizer() -> str:
-    """Same as ``diarization.DEFAULT_DIARIZER``, without importing torch for the wizard."""
-    return "nemotron" if apple_silicon() else "pyannote"
+    """Same as ``diarization.DEFAULT_DIARIZER``, without importing torch for the wizard.
+
+    Nemotron is available through MLX on Apple Silicon or through transformers
+    wherever ``nemotron3_diarization`` exists. Otherwise pyannote Community-1.
+    """
+    has_nemotron = (apple_silicon() and mlx_audio_available()) or has_nemotron3_diarization()
+    return "nemotron" if has_nemotron else "pyannote"
 
 
 def script(name: str) -> list[str]:
@@ -255,10 +275,10 @@ def ask_plan(q, files: list[Path]) -> Plan:
             "Engine:",
             choices=[
                 *([q.Choice("Cohere 2.0 (verbatim, recommended for interviews)", value="cohere2")]
-                  if apple_silicon() else []),
+                  if cohere2_available() else []),
                 q.Choice(
                     "Cohere 1, Swiss German fine-tune"
-                    + ("" if apple_silicon() else " (recommended for interviews)"),
+                    + ("" if cohere2_available() else " (recommended for interviews)"),
                     value="cohere",
                 ),
                 q.Choice("Whisper Swiss German (hf)", value="hf"),
@@ -351,8 +371,8 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true", help="Print the commands, run nothing")
     parser.add_argument(
         "--diarizer", choices=["pyannote", "nemotron"], default=default_diarizer(),
-        help="Speaker model for transcription (default: nemotron on Apple Silicon, "
-        "pyannote elsewhere)",
+        help="Speaker model for transcription (default: nemotron on Apple Silicon or "
+        "Linux, pyannote on Windows)",
     )
     args = parser.parse_args()
 

@@ -223,12 +223,13 @@ public:
   `git reflog expire --expire=now --all && git gc --prune=now`. A push from an
   old clone would put the scrubbed history back.
 
-## I. Cohere Transcribe 2.0 — Mac default since 2026-12-08
+## I. Cohere Transcribe 2.0 — Mac and Linux default since 2026-12-08
 
 `CohereLabs/cohere-transcribe-2.0` (2B, Apache 2.0, German among 14 languages)
 was tried against the production fine-tune on the Mac. No Swiss German
-fine-tune of it exists yet. It needs transformers from git main (5.28.0.dev0;
-the project pins 5.14.1 on darwin), so it ran in a separate throwaway venv with
+fine-tune of it exists yet. It needs transformers with `cohere_asr_v2` (git main
+5.28.0.dev0, which the project pins on darwin, or the 5.27.0 release on Linux),
+so the first Mac experiments ran in a separate throwaway venv with
 `transcript_mode="verbatim"` (the default) and `language="de"`.
 
 WER after lowercasing, stripping punctuation and folding `ß`:
@@ -269,14 +270,17 @@ Observations:
   up, they would replace `spread_words` estimates and allow forced alignment
   of corrected transcripts.
 
-**Wired in (branch `cohere-2-first-look`, Mac only).** `-e cohere2` in
-`transcribe.py` and "Cohere 2.0" in the `interview.py` wizard:
+**Wired in (Mac and Linux).** `-e cohere2` in `transcribe.py` and "Cohere 2.0" in
+the `interview.py` wizard:
 `Cohere2Transcriber` in `cohere_engine.py`, verbatim, bf16 on MPS, same
 quiet-point chunks and suspect checks as `cohere`, word times from the aligner
 (`timed_words`; untimed words are spread over their gap). It prints a note when
 run without `--speakers`. `pyproject.toml` pins transformers to git commit
 `4d3c8dc` on darwin only and overrides gliner's `<5.23` cap there; name
-flagging gave the same 53 flags on the demo as before. Windows keeps 5.5.4.
+flagging gave the same 53 flags on the demo as before. Linux resolves 5.27.0,
+which carries both `cohere_asr_v2` and `nemotron3_diarization`; Windows keeps
+5.5.4 and Cohere 1. On Linux/NVIDIA, `-e cohere2 --speakers` took 8.2 s for the
+166 s demo after the caches were warm (21.4x real time).
 
 **Decision (2026-12-08).** Spot-checked with `compare_transcripts.py` on three
 real interviews (Cohere 1 raw, Cohere 1 corrected, Cohere 2 raw), 2.0 is
@@ -342,24 +346,37 @@ falls short, put Gemma back first in `LOCAL_MODELS`.
 bf16 is the default where the GPU supports it, which is the checkpoints' own
 precision. Older cards fall back to fp16 and share E1.
 
-### F2. Transformers version differs between Windows and the Mac — open
+### F2. Transformers version differs between Windows, Linux and the Mac — open
 
-`uv.lock` resolves transformers 5.5.4 on win32 and 5.14.1 on darwin, because
-`optimum-intel` pins `<5.6`. Generation behaviour can differ between those
-versions, so Mac and CUDA transcripts are not strictly comparable.
+`uv.lock` resolves transformers 5.5.4 on win32, 5.27.0 on linux and the pinned
+git build (5.28.0.dev0) on darwin. Linux needs 5.27 for `cohere_asr_v2` and
+`nemotron3_diarization`; the Mac pins the commit it was tested with. Generation
+behaviour can differ between those versions, so transcripts from different
+platforms are not strictly comparable.
 
 No Python file imports `openvino` or `optimum`; the three win32 dependencies
 (`openvino`, `openvino-genai`, `optimum-intel`) were added for an OpenVINO
-path that was never written. Removing them should let both platforms resolve
-the same version. Not done: it needs a re-lock and a test run on the Windows
-box.
+path that was never written. Removing them should let all three platforms
+resolve the same release. Not done: it needs a re-lock and a test run on the
+Windows box.
 
 ### F3. Notes
 
 - A `uv sync` or `uv run` without `--extra cuda` reinstalls CPU-only torch on
-  Windows. `warn_if_cuda_torch_missing()` reports it.
+  Windows. `warn_if_cuda_torch_missing()` reports it. On Linux the PyPI wheel is
+  `2.11.0+cu130`, so a plain `uv sync` is enough.
 - The PyPI `pywhispercpp` wheels have no CUDA, so `-e cpp` runs on CPU on
   Windows unless it is built from source.
+- Nemotron 3 Diarization runs through Transformers on Linux/NVIDIA
+  (`run_nemotron_transformers`) and through MLX on the Mac. First Linux run,
+  RTX 3080 Ti, demo interview (166 s): 349 words in 8.2 s after the models were
+  cached, 21.4x real time, and two runs were identical. The GLiNER/spaCy flags
+  were byte-identical to the Mac reference run, apart from the filename.
+- Defaults are capability-based (`capabilities.py`), not platform-based:
+  `cohere2` when transformers has `cohere_asr_v2`, and `nemotron` when MLX is
+  installed or transformers has `nemotron3_diarization`. The per-platform
+  checks added for the first Linux run are gone, so upgrading transformers on
+  Windows makes the same defaults available there.
 
 ## G. Intel XPU (parked)
 
