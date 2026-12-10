@@ -57,7 +57,8 @@ Labels are numbered by first appearance, so read the `.txt` before naming anyone
 interviewee. Short backchannels ("Mhm.", "Ja.") appear as their own turns.
 `-e cohere` and `-e cohere2` have no language detection: `-l de` is the default, pass it
 explicitly for other languages. `-e cohere` still works on any platform; `-e cohere2`
-needs the transformers build that ships on macOS and Linux.
+needs transformers with `cohere_asr_v2` and torchaudio, which macOS and Linux get from
+`uv sync` and Windows from `uv sync --extra cuda`.
 
 Check the transcript against the audio now — flagging points at character positions in
 the `.txt`, so the text must be final before step 2.
