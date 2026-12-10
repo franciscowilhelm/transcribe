@@ -35,7 +35,7 @@ NEMOTRON_MAX_SPEAKERS = 8
 # --diarizer name -> model
 DIARIZERS = {"pyannote": DIARIZATION_MODEL, "nemotron": NEMOTRON_MODEL}
 # Nemotron placed speakers better than pyannote in a blind listening test on three
-# interviews (2026-11-23; see README, "Comparing speaker setups").
+# interviews (2026-11-23; see docs/speakers.md).
 APPLE_SILICON = sys.platform == "darwin" and platform.machine() == "arm64"
 # Follow what is installed, not the operating system: MLX on Apple Silicon, or
 # any transformers release that carries nemotron3_diarization.

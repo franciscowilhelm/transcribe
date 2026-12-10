@@ -349,7 +349,7 @@ def transcribe_cpp(
     if device == "mps":
         device = "metal"
     # whisper.cpp's GPU backends are fixed when pywhispercpp is compiled; the
-    # PyPI wheels are built without CUDA. See README "NVIDIA (CUDA)".
+    # PyPI wheels are built without CUDA. See docs/setup.md, "NVIDIA (CUDA) support".
     cuda_build = "CUDA" in _pywhispercpp.whisper_print_system_info()
     if device == "auto":
         if check_nvidia_gpu() and cuda_build:
@@ -358,13 +358,13 @@ def transcribe_cpp(
             device = "metal"
         else:
             if check_nvidia_gpu():
-                print("NVIDIA GPU found, but this pywhispercpp build has no CUDA (see README).")
+                print("NVIDIA GPU found, but this pywhispercpp build has no CUDA (see docs/setup.md).")
             device = "cpu"
     if device == "cuda" and not check_nvidia_gpu():
         print("✗ CUDA requested but no NVIDIA GPU detected. Falling back to CPU.")
         device = "cpu"
     elif device == "cuda" and not cuda_build:
-        print("✗ This pywhispercpp build has no CUDA support (see README). Running on CPU.")
+        print("✗ This pywhispercpp build has no CUDA support (see docs/setup.md). Running on CPU.")
         device = "cpu"
     elif device == "metal" and not check_metal_gpu():
         print("✗ Metal requested but not on Apple Silicon. Falling back to CPU.")

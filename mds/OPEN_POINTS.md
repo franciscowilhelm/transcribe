@@ -18,7 +18,7 @@ Part II holds points tied to one backend.
   5.27 is not installed (`Flurin17/cohere-transcribe-swiss-german`); both
   transcribe once per diarized speaker turn, diarized by Nemotron on the Mac,
   Linux and Windows/NVIDIA and by pyannote elsewhere (decided 2026-11-23 by a
-  blind listening test; see the README). `transcribe.py` alone defaults to `-e hf`
+  blind listening test; see [docs/speakers.md](../docs/speakers.md)). `transcribe.py` alone defaults to `-e hf`
   (`Flurin17/whisper-large-v3-turbo-swiss-german`).
 - **Model choice** between those two is being made by students reviewing 5-min
   transcripts, not by benchmark WER.
@@ -205,7 +205,7 @@ Done on 2026-11-16: `interview.py` offers the first of `swift-iq2_xs` (Strata)
 and the Unsloth Studio model (`http://127.0.0.1:8888/v1`; first
 `unsloth/gemma-4-12B-it-qat-GGUF`, since E2 the Nemotron E4B) listed in `~/.pi/agent/models.json`, with Ollama
 `gemma4:12b` as the suggestion when neither is listed. `deid_llm.py` resolves
-`apiKey` as pi does. Results are in the README. The open follow-up is
+`apiKey` as pi does. Results are in [docs/review.md](../docs/review.md). The open follow-up is
 Mac-specific; see E2.
 
 ## H. Making the repo public
@@ -416,7 +416,7 @@ fidelity numbers across platforms.
   On Linux the PyPI wheel already carries CUDA 13.2, so a plain `uv sync` is enough.
 - The PyPI `pywhispercpp` wheels have no CUDA, so `-e cpp` runs on CPU on
   Windows unless it is built from source. Machine-wide `GGML_CUDA=1` and
-  `UV_NO_BINARY_PACKAGE=pywhispercpp` (the README's whisper.cpp recipe) make
+  `UV_NO_BINARY_PACKAGE=pywhispercpp` (the whisper.cpp recipe in `docs/setup.md`) make
   every later `uv sync` try to rebuild it, which fails outside a Visual Studio
   developer shell. Cleared on the Windows box on 2026-12-10; the prebuilt CPU
   wheel is in place and `uv sync --extra cuda` now checks out clean.
@@ -442,8 +442,9 @@ fidelity numbers across platforms.
 
 Xe-LPG iGPU (Core Ultra 7 255U). Works through `torch.xpu` for the `hf` and
 `cohere` engines. Not being worked on because it is slow next to CUDA and
-Metal. Measurements and setup are in the README ("Intel Xe iGPU (XPU)
-support", "Fidelity checking").
+Metal. Setup is in [docs/setup.md](../docs/setup.md) ("Intel Xe iGPU (XPU)
+support"), measurements in [docs/benchmarks.md](../docs/benchmarks.md) ("Fidelity
+checking").
 
 Decisions that stand:
 
