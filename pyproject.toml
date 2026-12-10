@@ -19,7 +19,9 @@ dependencies = [
     "pywhispercpp>=1.4.1",
     "sentencepiece>=0.2.0",
     "spacy>=3.8.11",
-    "torch>=2.9",
+    # One torch release on every platform (2.15: PyPI on macOS/Linux, the cu132 and
+    # xpu indexes on Windows), so transcripts are comparable across machines.
+    "torch>=2.15",
     "tqdm>=4.66.0",
     # Cohere ASR v2 (Cohere Transcribe 2.0) and Nemotron 3 Diarization landed in
     # transformers 5.27, which Linux and Windows both resolve; the Mac uses the
@@ -28,7 +30,7 @@ dependencies = [
     # Word timestamps of Cohere Transcribe 2.0 (--engine cohere2) use torchaudio's
     # forced_align. On Windows it comes with the cuda extra (see below), because
     # it has to match the CUDA build of torch.
-    "torchaudio>=2.9; sys_platform == 'darwin' or sys_platform == 'linux'",
+    "torchaudio>=2.11; sys_platform == 'darwin' or sys_platform == 'linux'",
     "librosa>=0.11",
     "python-docx>=1.2.0",
     "presidio-analyzer[gliner]>=2.2.364",
@@ -38,19 +40,19 @@ dependencies = [
 ]
 
 # Windows GPU builds of torch. PyPI torch is CPU-only on Windows, so pick one:
-#   uv sync --extra cuda   NVIDIA (CUDA 13; RTX 20xx or newer, driver >= 580)
+#   uv sync --extra cuda   NVIDIA (CUDA 13.2; RTX 20xx or newer, driver >= 580)
 #   uv sync --extra xpu    Intel Arc / Xe iGPU
-# On macOS and Linux the extras change nothing: PyPI torch already carries CUDA 13
+# On macOS and Linux the extras change nothing: PyPI torch already carries CUDA 13.2
 # on Linux, and the Mac uses MPS. torchaudio rides along with the CUDA extra on
-# Windows because it has to match the torch build; it is what cohere2's word
+# Windows because it has to come from the same CUDA build as torch; it is what cohere2's word
 # times need, so the CUDA extra is what turns Cohere 2.0 on there.
 [project.optional-dependencies]
-cuda = ["torch>=2.9", "torchaudio>=2.9"]
-xpu = ["torch>=2.9"]
+cuda = ["torch>=2.15", "torchaudio>=2.11"]
+xpu = ["torch>=2.15"]
 
 [[tool.uv.index]]
-name = "pytorch-cu130"
-url = "https://download.pytorch.org/whl/cu130"
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
 explicit = true
 
 [[tool.uv.index]]
@@ -61,14 +63,14 @@ explicit = true
 [tool.uv.sources]
 de-core-news-sm = { url = "https://github.com/explosion/spacy-models/releases/download/de_core_news_sm-3.8.0/de_core_news_sm-3.8.0-py3-none-any.whl" }
 torch = [
-    { index = "pytorch-cu130", extra = "cuda", marker = "sys_platform == 'win32'" },
+    { index = "pytorch-cu132", extra = "cuda", marker = "sys_platform == 'win32'" },
     { index = "pytorch-xpu", extra = "xpu", marker = "sys_platform == 'win32'" },
 ]
 # Same index as torch, so torchaudio's CUDA runtime matches torch's. The xpu
 # extra has no torchaudio (the Intel index does not publish it), which is why
 # cohere2 is CUDA- or CPU-only on Windows.
 torchaudio = [
-    { index = "pytorch-cu130", extra = "cuda", marker = "sys_platform == 'win32'" },
+    { index = "pytorch-cu132", extra = "cuda", marker = "sys_platform == 'win32'" },
 ]
 # The Mac pins the transformers commit that first carried Cohere Transcribe 2.0 and
 # Nemotron 3 Diarization (tested 2026-12-08). Linux and Windows use the 5.27 PyPI

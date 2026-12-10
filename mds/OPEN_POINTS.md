@@ -387,6 +387,26 @@ on Linux and diff the `words` lists against
 `benchmarks/cohere2-demo-windows.json` (same demo, written by the Windows run
 above).
 
+Since 2026-12-10 the lock gives every platform torch 2.15.0 and torchaudio
+2.11.1 (PyPI on macOS and Linux, the cu132 index on Windows, so Linux and Windows
+share CUDA 13.2). That removes the torch difference: rerun the demo on Linux and
+Windows and compare the `words` lists. If they still differ, the cause is not the
+torch release.
+
+The Mac measured what the torch release alone does (same machine, same
+transformers build, same Nemotron turns; MLX does not use torch). On CPU in fp32
+the demo transcript of torch 2.11.0 and 2.15.0 was identical (241 words without
+`--speakers`). On MPS in bf16, with `--speakers 2`, 9 word spans changed: 350
+words on 2.11.0, 349 on 2.15.0. Every change is at a name or word that the
+synthetic voice garbles anyway (`Landwart`/`Landword` for "Landwirt",
+`gesicht`/`Jessigd`); against the script it reads, 2.11.0 got one more right
+("zu verwechseln", where 2.15.0 wrote `zuverwächt soll`), and neither run got the
+other spots right. So bf16 decoding on a GPU moves with the torch release by
+itself, at the level seen between Mac (350), Linux (349) and Windows (351).
+Bit-identical transcripts across machines are not to be expected; the same torch
+everywhere only removes one source of difference. Whether such changes cost
+accuracy on real interviews is not measured.
+
 Remaining: move the Mac from the git pin to a release once gliner accepts it,
 and compare a transcript across the two transformers versions before trusting
 fidelity numbers across platforms.
@@ -396,7 +416,7 @@ fidelity numbers across platforms.
 - A `uv sync` or `uv run` without `--extra cuda` reinstalls CPU-only torch on
   Windows and removes torchaudio (so `cohere2` disappears from the wizard).
   `warn_if_cuda_torch_missing()` reports the torch half.
-  On Linux the PyPI wheel is `2.11.0+cu130`, so a plain `uv sync` is enough.
+  On Linux the PyPI wheel already carries CUDA 13.2, so a plain `uv sync` is enough.
 - The PyPI `pywhispercpp` wheels have no CUDA, so `-e cpp` runs on CPU on
   Windows unless it is built from source. Machine-wide `GGML_CUDA=1` and
   `UV_NO_BINARY_PACKAGE=pywhispercpp` (the README's whisper.cpp recipe) make

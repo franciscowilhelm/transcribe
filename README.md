@@ -117,7 +117,7 @@ Cohere 1 and pyannote. The current lock resolves:
 | Platform | Transcription | Speaker labels | Torch |
 |---|---|---|---|
 | Mac, Apple Silicon | `cohere2` | `nemotron` (MLX) | PyPI torch (MPS) |
-| Linux, NVIDIA | `cohere2` | `nemotron` (Transformers/CUDA) | PyPI torch `+cu130`, plain `uv sync` |
+| Linux, NVIDIA | `cohere2` | `nemotron` (Transformers/CUDA) | PyPI torch (CUDA 13.2), plain `uv sync` |
 | Windows, NVIDIA | `cohere2` | `nemotron` (Transformers/CUDA) | `uv sync --extra cuda` (also brings torchaudio) |
 | Windows, Intel iGPU | `cohere` | `nemotron` (Transformers/XPU; untested) | `uv sync --extra xpu` |
 | CPU only | `cohere2` (`cohere` on Windows, no torchaudio) | `nemotron` on CPU | `uv sync` |
@@ -252,7 +252,7 @@ uv sync
   Nemotron. PyPI torch on Windows is CPU-only, so pick the GPU build with an extra:
 
 ```bash
-# NVIDIA: torch and torchaudio from https://download.pytorch.org/whl/cu130
+# NVIDIA: torch and torchaudio from https://download.pytorch.org/whl/cu132
 uv sync --extra cuda
 ```
 
@@ -434,16 +434,17 @@ Eine Art wie man sich vorstellen kann, was Arbeit eigentlich für eine Rolle spi
 
 ## NVIDIA (CUDA) support
 
-On Linux, `uv sync` is enough: the PyPI torch wheel ends in `+cu130` and bundles its
-CUDA runtime. On Windows, use `uv sync --extra cuda`. Then check that torch sees the
+On Linux, `uv sync` is enough: the PyPI torch wheel bundles its CUDA 13.2 runtime. On Windows, use `uv sync --extra cuda`. Then check that torch sees the
 GPU:
 
 ```bash
-uv run python -c "import torch; print(torch.__version__, torch.cuda.is_available(), torch.cuda.get_device_name())"
+uv run python -c "import torch; print(torch.__version__, torch.version.cuda, torch.cuda.is_available(), torch.cuda.get_device_name())"
 ```
 
-The version should end in `+cu130`, and `import torchaudio` should print the same
-suffix (it comes from the same index). `-d auto` then picks CUDA for the `hf`,
+It should print torch 2.15 with CUDA `13.2` (on Windows the version ends in
+`+cu132`, and torchaudio, from the same index, carries the same suffix).
+Every platform runs the same torch release, so transcripts from the Mac, Linux and
+Windows differ only by device and precision. `-d auto` then picks CUDA for the `hf`,
 `cohere` and `cohere2` engines, diarization, and `translate.py`. If an NVIDIA GPU is
 present but torch has no CUDA, the scripts print a warning saying so instead of
 falling back to CPU silently. Avoid the swap back to CPU torch with:
@@ -458,7 +459,8 @@ default GPU graph ("3D") does not show CUDA work; switch one graph to "Cuda" or
 "Compute", or run `nvidia-smi -l 1`.
 
 **Measured on Windows/NVIDIA (2026-12-10).** RTX 3080 Ti, torch 2.14.1+cu130,
-transformers 5.27.0, torchaudio 2.11.0+cu130, bf16. On the 166 s demo interview,
+transformers 5.27.0, torchaudio 2.11.0+cu130, bf16 (before the move of every
+platform to torch 2.15; to be rerun). On the 166 s demo interview,
 `-e cohere2 --speakers 2` gave 351 words in 16.5 s (10.6x real time) and the same
 four turns with the same two speakers as the Mac and Linux runs; Nemotron's
 intervals match the Mac's MLX run to within 10 ms. About 10 s of
@@ -1255,7 +1257,8 @@ uv run python -c "import torch; print(torch.__version__, torch.xpu.is_available(
 - Use `--device cpu` for the reference run
 
 **CUDA not detected on NVIDIA system:**
-- Check `torch.__version__` ends in `+cu130`; if not, run `uv sync --extra cuda`
+- Check that `torch.version.cuda` prints `13.2` (on Windows, that `torch.__version__`
+  ends in `+cu132`); if not, run `uv sync --extra cuda` on Windows or `uv sync` on Linux
 - Verify `nvidia-smi` works and reports driver 580 or later
 - For `-e cpp`, the pywhispercpp build itself needs CUDA (see
   [NVIDIA (CUDA) support](#nvidia-cuda-support))
@@ -1268,7 +1271,7 @@ torchaudio"):**
   the CUDA extra adds is torchaudio (and the CUDA build of torch). A plain
   `uv sync` or `uv run` removes torchaudio again.
 - Check: `uv run python -c "import transformers, torchaudio; print(transformers.__version__, torchaudio.__version__)"`
-  should print `5.27.0` and a `+cu130` torchaudio.
+  should print `5.27.0` and a `+cu132` torchaudio.
 - `uv run interview.py` only offers Cohere 2.0 when both are present; otherwise it
   offers the Cohere 1 fine-tune.
 

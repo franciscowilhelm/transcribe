@@ -16,7 +16,7 @@ On Linux the PyPI torch wheel already carries CUDA; no extra is needed. Nemotron
 Diarization then runs through Transformers on the GPU and needs no Hugging Face
 token.
 
-On Windows a plain `uv sync` or `uv run` installs CPU-only torch (`torch 2.11.0+cpu`)
+On Windows a plain `uv sync` or `uv run` installs CPU-only torch (`torch 2.15.0+cpu`)
 and drops torchaudio, and Cohere 2.0, Cohere 1 and diarization then run on CPU.
 After `uv sync --extra cuda`, set `UV_NO_SYNC=1` once (`setx UV_NO_SYNC 1`, new
 terminal) so the plain `uv run` commands below keep the CUDA build, or write them
