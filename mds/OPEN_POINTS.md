@@ -208,21 +208,18 @@ and the Unsloth Studio model (`http://127.0.0.1:8888/v1`; first
 `apiKey` as pi does. Results are in the README. The open follow-up is
 Mac-specific; see E2.
 
-## H. Before making the repo public — to do
+## H. Making the repo public
 
 Git history was rewritten on 2026-12-07 to scrub content that should not go
-public, and `main` was force-pushed. Two steps remain before the repo is made
-public:
+public. A force-push does not delete the old commits on GitHub (it still serves
+them to anyone with their SHA), so on 2026-12-10 the repository was deleted and
+created again from the cleaned history (`main` and the `archive/intel-igpu` tag),
+then made public. Before that, the whole history was checked for tokens and keys,
+personal paths and e-mail addresses, and author metadata in the Word files.
 
-- **Purge the old commits on GitHub.** A force-push does not delete them:
-  GitHub still serves pre-rewrite commits to anyone with their SHA (old PR
-  pages, cached links). Either ask GitHub Support to remove cached views and
-  dangling commits, or delete the repository and create it again from the
-  cleaned history (the surer route).
-- **Re-clone or reset every other clone** (the Windows/NVIDIA box and any
-  other machine): `git fetch`, `git reset --hard origin/main`, then
-  `git reflog expire --expire=now --all && git gc --prune=now`. A push from an
-  old clone would put the scrubbed history back.
+Still to do: **re-clone every other copy** (the Windows/NVIDIA and Linux
+machines) rather than pulling into it. A push from an old copy that still holds
+pre-rewrite branches would put the scrubbed history back.
 
 ## I. Cohere Transcribe 2.0 — Mac and Linux default since 2026-12-08
 
