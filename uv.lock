@@ -19,9 +19,8 @@ conflicts = [[
 [manifest]
 overrides = [
     { name = "pytorch-triton-xpu", marker = "sys_platform == 'linux' and extra == 'xpu'" },
+    { name = "transformers", extras = ["torch"], marker = "sys_platform != 'darwin'", specifier = ">=5.27.0,<6" },
     { name = "transformers", extras = ["torch"], marker = "sys_platform == 'darwin'", git = "https://github.com/huggingface/transformers?rev=4d3c8dcf9064055d92f5ff36b6b5e25706cb79c0" },
-    { name = "transformers", extras = ["torch"], marker = "sys_platform == 'linux'", specifier = ">=5.27.0,<6" },
-    { name = "transformers", extras = ["torch"], marker = "sys_platform == 'win32'", specifier = ">=4.57.0,<6" },
     { name = "triton-xpu", marker = "sys_platform == 'linux' and extra == 'xpu'" },
 ]
 
@@ -30,16 +29,14 @@ name = "accelerate"
 version = "1.13.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "huggingface-hub", version = "1.12.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
-    { name = "huggingface-hub", version = "2.6.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
+    { name = "huggingface-hub" },
     { name = "numpy" },
     { name = "packaging" },
     { name = "psutil" },
     { name = "pyyaml" },
-    { name = "safetensors", version = "0.7.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
-    { name = "safetensors", version = "0.8.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
+    { name = "safetensors" },
     { name = "torch", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32' or (extra != 'extra-10-transcribe-cuda' and extra != 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
-    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
     { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-cuda') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/ca/14/787e5498cd062640f0f3d92ef4ae4063174f76f9afd29d13fc52a319daae/accelerate-1.13.0.tar.gz", hash = "sha256:d631b4e0f5b3de4aff2d7e9e6857d164810dfc3237d54d017f075122d057b236", size = 402835, upload-time = "2026-03-04T19:34:12.359Z" }
@@ -147,7 +144,7 @@ resolution-markers = [
     "sys_platform == 'win32'",
 ]
 dependencies = [
-    { name = "idna", version = "3.11", source = { registry = "https://pypi.org/simple" } },
+    { name = "idna" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/19/14/2c5dd9f512b66549ae92767a9c7b330ae88e1932ca57876909410251fe13/anyio-4.13.0.tar.gz", hash = "sha256:334b70e641fd2221c1505b3890c69882fe4a2df910cba14d97019b90b24439dc", size = 231622, upload-time = "2026-03-24T12:59:09.671Z" }
 wheels = [
@@ -163,7 +160,7 @@ resolution-markers = [
     "sys_platform == 'linux'",
 ]
 dependencies = [
-    { name = "idna", version = "3.21", source = { registry = "https://pypi.org/simple" } },
+    { name = "idna" },
     { name = "typing-extensions", version = "4.16.0", source = { registry = "https://pypi.org/simple" } },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/a1/98/7e457a3b014976887a050561955c0b76e1e7e2d6e27b78ecef2ef80518f2/anyio-4.16.0.tar.gz", hash = "sha256:59bb03251907983d1603d27c3087ddb1e93299ea2163adcdba37899a4fb12ffb", size = 310971, upload-time = "2026-11-01T11:20:07.282Z" }
@@ -178,7 +175,7 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
     { name = "torch", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32' or (extra != 'extra-10-transcribe-cuda' and extra != 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
-    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
     { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-cuda') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
     { name = "typing-extensions", version = "4.15.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
     { name = "typing-extensions", version = "4.16.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
@@ -301,27 +298,8 @@ wheels = [
 
 [[package]]
 name = "click"
-version = "8.3.1"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "sys_platform == 'win32'",
-]
-dependencies = [
-    { name = "colorama" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/3d/fa/656b739db8587d7b5dfa22e22ed02566950fbfbcdc20311993483657a5c0/click-8.3.1.tar.gz", hash = "sha256:12ff4785d337a1bb490bb7e9c2b1ee5da3112e94a8622f26a6c77f5d2fc6842a", size = 295065, upload-time = "2025-11-15T20:45:42.706Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/98/78/01c019cdb5d6498122777c1a43056ebb3ebfeef2076d9d026bfe15583b2b/click-8.3.1-py3-none-any.whl", hash = "sha256:981153a64e25f12d547d3426c367a4857371575ee7ad18df2a6183ab0545b2a6", size = 108274, upload-time = "2025-11-15T20:45:41.139Z" },
-]
-
-[[package]]
-name = "click"
 version = "8.5.1"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "sys_platform == 'darwin'",
-    "sys_platform == 'linux'",
-]
 sdist = { url = "https://files.pythonhosted.org/packages/45/37/edbf1b0707709013c0cf2e8317e03d97ed29bf4cac709fe328904ae92a38/click-8.5.1.tar.gz", hash = "sha256:9bbfada76703fd1d784b83eea012e3e8c6a001a876543ef104fa56aaaeb072b4", size = 399151, upload-time = "2026-11-06T17:37:01.021Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/31/7d/164b7ffc8624fe9efb4221bf9af485d5c1e41b9ae118045d2b6dc5457d8b/click-8.5.1-py3-none-any.whl", hash = "sha256:8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37", size = 126163, upload-time = "2026-11-06T17:36:59.287Z" },
@@ -560,9 +538,9 @@ name = "dpcpp-cpp-rt"
 version = "2026.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "intel-opencl-rt", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "intel-openmp", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "intel-sycl-rt", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "intel-opencl-rt", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "intel-openmp", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "intel-sycl-rt", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/15/54/14b8975684f9a55dd8e21264e937a13da5ca79ddc3f7e891ce8d9b565b2b/dpcpp_cpp_rt-2026.0.0-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:d9ac968b79d950fe2cfabc0bc80aff50bac77a4d5ce7b1b3be00aece89902f3b", size = 28713, upload-time = "2026-04-24T14:10:07.997Z" },
@@ -709,19 +687,16 @@ name = "gliner"
 version = "0.2.29"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "huggingface-hub", version = "1.12.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
-    { name = "huggingface-hub", version = "2.6.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
+    { name = "huggingface-hub" },
     { name = "numpy" },
     { name = "packaging" },
-    { name = "safetensors", version = "0.7.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
-    { name = "safetensors", version = "0.8.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
+    { name = "safetensors" },
     { name = "sentencepiece" },
     { name = "torch", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32' or (extra != 'extra-10-transcribe-cuda' and extra != 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
-    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
     { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-cuda') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
     { name = "tqdm" },
-    { name = "transformers", version = "5.5.4", source = { registry = "https://pypi.org/simple" }, extra = ["torch"], marker = "sys_platform == 'win32'" },
-    { name = "transformers", version = "5.27.0", source = { registry = "https://pypi.org/simple" }, extra = ["torch"], marker = "sys_platform == 'linux'" },
+    { name = "transformers", version = "5.27.0", source = { registry = "https://pypi.org/simple" }, extra = ["torch"], marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
     { name = "transformers", version = "5.28.0.dev0", source = { git = "https://github.com/huggingface/transformers?rev=4d3c8dcf9064055d92f5ff36b6b5e25706cb79c0#4d3c8dcf9064055d92f5ff36b6b5e25706cb79c0" }, extra = ["torch"], marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/93/02/ab43b9ad919d3cc1bcbb35485b2cdf7508ede0cddcebf72e765711795c30/gliner-0.2.29.tar.gz", hash = "sha256:39fa8f33c027627e1d6724bff972ab197bf37cea27e401cd3d40f2f95909b0a4", size = 299687, upload-time = "2026-09-08T12:50:50.113Z" }
@@ -749,13 +724,11 @@ wheels = [
 local = [
     { name = "numpy" },
     { name = "peft" },
-    { name = "safetensors", version = "0.7.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
-    { name = "safetensors", version = "0.8.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
+    { name = "safetensors" },
     { name = "torch", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32' or (extra != 'extra-10-transcribe-cuda' and extra != 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
-    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
     { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-cuda') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
-    { name = "transformers", version = "5.5.4", source = { registry = "https://pypi.org/simple" }, extra = ["torch"], marker = "sys_platform == 'win32'" },
-    { name = "transformers", version = "5.27.0", source = { registry = "https://pypi.org/simple" }, extra = ["torch"], marker = "sys_platform == 'linux'" },
+    { name = "transformers", version = "5.27.0", source = { registry = "https://pypi.org/simple" }, extra = ["torch"], marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
     { name = "transformers", version = "5.28.0.dev0", source = { git = "https://github.com/huggingface/transformers?rev=4d3c8dcf9064055d92f5ff36b6b5e25706cb79c0#4d3c8dcf9064055d92f5ff36b6b5e25706cb79c0" }, extra = ["torch"], marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
 ]
 
@@ -820,27 +793,8 @@ wheels = [
 
 [[package]]
 name = "hf-xet"
-version = "1.4.3"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "sys_platform == 'win32'",
-]
-sdist = { url = "https://files.pythonhosted.org/packages/53/92/ec9ad04d0b5728dca387a45af7bc98fbb0d73b2118759f5f6038b61a57e8/hf_xet-1.4.3.tar.gz", hash = "sha256:8ddedb73c8c08928c793df2f3401ec26f95be7f7e516a7bee2fbb546f6676113", size = 670477, upload-time = "2026-03-31T22:40:07.874Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/46/f2/adc32dae6bdbc367853118b9878139ac869419a4ae7ba07185dc31251b76/hf_xet-1.4.3-cp313-cp313t-win_amd64.whl", hash = "sha256:42ee323265f1e6a81b0e11094564fb7f7e0ec75b5105ffd91ae63f403a11931b", size = 3671610, upload-time = "2026-03-31T22:40:10.42Z" },
-    { url = "https://files.pythonhosted.org/packages/e2/19/25d897dcc3f81953e0c2cde9ec186c7a0fee413eb0c9a7a9130d87d94d3a/hf_xet-1.4.3-cp313-cp313t-win_arm64.whl", hash = "sha256:27c976ba60079fb8217f485b9c5c7fcd21c90b0367753805f87cb9f3cdc4418a", size = 3528529, upload-time = "2026-03-31T22:40:09.106Z" },
-    { url = "https://files.pythonhosted.org/packages/8a/21/75a6c175b4e79662ad8e62f46a40ce341d8d6b206b06b4320d07d55b188c/hf_xet-1.4.3-cp37-abi3-win_amd64.whl", hash = "sha256:6b591fcad34e272a5b02607485e4f2a1334aebf1bc6d16ce8eb1eb8978ac2021", size = 3677359, upload-time = "2026-03-31T22:40:13.619Z" },
-    { url = "https://files.pythonhosted.org/packages/8a/7c/44314ecd0e89f8b2b51c9d9e5e7a60a9c1c82024ac471d415860557d3cd8/hf_xet-1.4.3-cp37-abi3-win_arm64.whl", hash = "sha256:7c2c7e20bcfcc946dc67187c203463f5e932e395845d098cc2a93f5b67ca0b47", size = 3533664, upload-time = "2026-03-31T22:40:12.152Z" },
-]
-
-[[package]]
-name = "hf-xet"
 version = "1.8.0"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "sys_platform == 'darwin'",
-    "sys_platform == 'linux'",
-]
 sdist = { url = "https://files.pythonhosted.org/packages/2f/18/d91c20f815df6cc496a5d0ad8db6d274dad5c0cfcd59babfa2440a9aba44/hf_xet-1.8.0.tar.gz", hash = "sha256:10ed23b51dacf7917d64f335c25048deb470efa755e9989b218fc0531386138e", size = 1013014, upload-time = "2026-10-30T10:04:33.741Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/97/74/d89d5235524bc14d8519e12ca8bc5204f45009ae83d63a410f52c29eb4a8/hf_xet-1.8.0-cp38-abi3-macosx_10_12_x86_64.whl", hash = "sha256:e00d8f60170cd3dd55d98306e41dbaf28b27ff1bcfefbfa84279d197221be83e", size = 3875002, upload-time = "2026-10-30T10:04:18.958Z" },
@@ -849,19 +803,8 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/35/c4/127a1548df019ea4c80f06e685f263e146075143335a02e78a3c41dbc4eb/hf_xet-1.8.0-cp38-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:8800e3444770f2c630b361bc6d5c6ebb770b7830646cf632fbb79d0e5bbc9e7f", size = 4069340, upload-time = "2026-10-30T10:04:24.664Z" },
     { url = "https://files.pythonhosted.org/packages/a5/d5/281cd82736c3e181e597588589d2204d3a5c388a464d4a2a8c546995bae9/hf_xet-1.8.0-cp38-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:a584a7b3268da62f23c3187cc7201ca01f7b610985a36b1b6119c66bccb0383c", size = 4272344, upload-time = "2026-10-30T10:04:26.519Z" },
     { url = "https://files.pythonhosted.org/packages/48/77/886f09e91a5eadb054ce03b8855323cd2a72f20db76ab4119e0ecda65eef/hf_xet-1.8.0-cp38-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:1ebaf248c9bef8bb0c9d1d8d71db1fdf0cac14f922cc7a936a81adbf12eb5f01", size = 4500689, upload-time = "2026-10-30T10:04:28.394Z" },
-]
-
-[[package]]
-name = "httpcore"
-version = "1.0.9"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "certifi", version = "2026.1.4", source = { registry = "https://pypi.org/simple" } },
-    { name = "h11" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/06/94/82699a10bca87a5556c9c59b5963f2d039dbd239f25bc2a63907a05a14cb/httpcore-1.0.9.tar.gz", hash = "sha256:6e34463af53fd2ab5d807f399a9b45ea31c3dfa2276f15a2c3f00afff6e176e8", size = 85484, upload-time = "2025-04-24T22:06:22.219Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/7e/f5/f66802a942d491edb555dd61e3a9961140fd64c90bce1eafd741609d334d/httpcore-1.0.9-py3-none-any.whl", hash = "sha256:2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55", size = 78784, upload-time = "2025-04-24T22:06:20.566Z" },
+    { url = "https://files.pythonhosted.org/packages/97/4d/2c76a992b370ff77d0b5219275779f8c9a7dabb8ee649deb265dfed84d0f/hf_xet-1.8.0-cp38-abi3-win_amd64.whl", hash = "sha256:92188598dedc1e1f5609bd718d4db8687a6c89915553912571e2f587892eecec", size = 3911559, upload-time = "2026-10-30T10:04:30.165Z" },
+    { url = "https://files.pythonhosted.org/packages/87/91/fdb1454a43eff8011047d176ada2f0fb4926cf3d74b87357ff35793f6d98/hf_xet-1.8.0-cp38-abi3-win_arm64.whl", hash = "sha256:42b66fdc688eaa4ff3eb77dc9275e5a0f1258ecc9fdd083ddaf43bb49bec925b", size = 3738458, upload-time = "2026-10-30T10:04:31.882Z" },
 ]
 
 [[package]]
@@ -878,28 +821,14 @@ wheels = [
 ]
 
 [[package]]
-name = "httpx"
-version = "0.28.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "anyio", version = "4.13.0", source = { registry = "https://pypi.org/simple" } },
-    { name = "certifi", version = "2026.1.4", source = { registry = "https://pypi.org/simple" } },
-    { name = "httpcore" },
-    { name = "idna", version = "3.11", source = { registry = "https://pypi.org/simple" } },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/b1/df/48c586a5fe32a0f01324ee087459e112ebb7224f646c0b5023f5e79e9956/httpx-0.28.1.tar.gz", hash = "sha256:75e98c5f16b0f35b567856f597f06ff2270a374470a5c2392242528e3e3e42fc", size = 141406, upload-time = "2024-12-06T15:37:23.222Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/2a/39/e50c7c3a983047577ee07d2a9e53faf5a69493943ec3f6a384bdc792deb2/httpx-0.28.1-py3-none-any.whl", hash = "sha256:d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad", size = 73517, upload-time = "2024-12-06T15:37:21.509Z" },
-]
-
-[[package]]
 name = "httpx2"
 version = "2.18.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "anyio", version = "4.16.0", source = { registry = "https://pypi.org/simple" } },
+    { name = "anyio", version = "4.13.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
+    { name = "anyio", version = "4.16.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
     { name = "httpcore2" },
-    { name = "idna", version = "3.21", source = { registry = "https://pypi.org/simple" } },
+    { name = "idna" },
     { name = "truststore" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/07/34/15ac43ec1628a2528169ae86189ebdfa59bf7987e75fe3060a858f3c0902/httpx2-2.18.1.tar.gz", hash = "sha256:f88c9d269efd0b6ee4a8e646a58d2729e91deca8573c99b735de5c9623cb58d6", size = 106142, upload-time = "2026-12-07T12:51:56.39Z" }
@@ -909,45 +838,21 @@ wheels = [
 
 [[package]]
 name = "huggingface-hub"
-version = "1.12.0"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "sys_platform == 'win32'",
-]
-dependencies = [
-    { name = "filelock", version = "3.29.0", source = { registry = "https://pypi.org/simple" } },
-    { name = "fsspec", version = "2026.3.0", source = { registry = "https://pypi.org/simple" } },
-    { name = "hf-xet", version = "1.4.3", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine == 'AMD64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64' or platform_machine == 'aarch64' and (sys_platform == 'linux' or sys_platform == 'win32')" },
-    { name = "httpx" },
-    { name = "packaging" },
-    { name = "pyyaml" },
-    { name = "tqdm" },
-    { name = "typer" },
-    { name = "typing-extensions", version = "4.15.0", source = { registry = "https://pypi.org/simple" } },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/56/52/1b54cb569509c725a32c1315261ac9fd0e6b91bbbf74d86fca10d3376164/huggingface_hub-1.12.0.tar.gz", hash = "sha256:7c3fe85e24b652334e5d456d7a812cd9a071e75630fac4365d9165ab5e4a34b6", size = 763091, upload-time = "2026-04-24T13:32:08.674Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/7e/2b/ef03ddb96bd1123503c2bd6932001020292deea649e9bf4caa2cb65a85bf/huggingface_hub-1.12.0-py3-none-any.whl", hash = "sha256:d74939969585ee35748bd66de09baf84099d461bda7287cd9043bfb99b0e424d", size = 646806, upload-time = "2026-04-24T13:32:06.717Z" },
-]
-
-[[package]]
-name = "huggingface-hub"
 version = "2.6.0"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "sys_platform == 'darwin'",
-    "sys_platform == 'linux'",
-]
 dependencies = [
-    { name = "click", version = "8.5.1", source = { registry = "https://pypi.org/simple" } },
-    { name = "filelock", version = "4.3.0", source = { registry = "https://pypi.org/simple" } },
-    { name = "fsspec", version = "2026.9.0", source = { registry = "https://pypi.org/simple" } },
-    { name = "hf-xet", version = "1.8.0", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine == 'AMD64' or platform_machine == 'ARM64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64' or (platform_machine == 'aarch64' and sys_platform == 'linux')" },
+    { name = "click" },
+    { name = "filelock", version = "3.29.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
+    { name = "filelock", version = "4.3.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
+    { name = "fsspec", version = "2026.3.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
+    { name = "fsspec", version = "2026.9.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
+    { name = "hf-xet", marker = "platform_machine == 'AMD64' or platform_machine == 'ARM64' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64'" },
     { name = "httpx2" },
     { name = "packaging" },
     { name = "pyyaml" },
     { name = "tqdm" },
-    { name = "typing-extensions", version = "4.16.0", source = { registry = "https://pypi.org/simple" } },
+    { name = "typing-extensions", version = "4.15.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
+    { name = "typing-extensions", version = "4.16.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9a/b4/9d87161553cb75dcb73febe30cea671184d19270fed18ed45508f4a0f8fe/huggingface_hub-2.6.0.tar.gz", hash = "sha256:791b73d55fb6f9a9472398f85d95497934d4c9edf22ac100dbd6053ba5fa6dcb", size = 1088215, upload-time = "2026-12-04T13:42:28.383Z" }
 wheels = [
@@ -956,24 +861,8 @@ wheels = [
 
 [[package]]
 name = "idna"
-version = "3.11"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "sys_platform == 'win32'",
-]
-sdist = { url = "https://files.pythonhosted.org/packages/6f/6d/0703ccc57f3a7233505399edb88de3cbd678da106337b9fcde432b65ed60/idna-3.11.tar.gz", hash = "sha256:795dafcc9c04ed0c1fb032c2aa73654d8e8c5023a7df64a53f39190ada629902", size = 194582, upload-time = "2025-10-12T14:55:20.501Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/0e/61/66938bbb5fc52dbdf84594873d5b51fb1f7c7794e9c0f5bd885f30bc507b/idna-3.11-py3-none-any.whl", hash = "sha256:771a87f49d9defaf64091e6e6fe9c18d4833f140bd19464795bc32d966ca37ea", size = 71008, upload-time = "2025-10-12T14:55:18.883Z" },
-]
-
-[[package]]
-name = "idna"
 version = "3.21"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "sys_platform == 'darwin'",
-    "sys_platform == 'linux'",
-]
 sdist = { url = "https://files.pythonhosted.org/packages/7b/f2/49de8a3ad60ecb57466235a74f9446cf644604ae187b9d8bde736ba95a62/idna-3.21.tar.gz", hash = "sha256:13c8b14853c5c336eaab526f3390817e9c8fcd8fa175abdd1a7480a5c94f99cb", size = 225738, upload-time = "2026-12-04T01:41:56.416Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/1a/b2/3b613e8a32f9de30d202ae40031f4946248eb716797a3ecb4fc9d9610ef5/idna-3.21-py3-none-any.whl", hash = "sha256:387ab0bbea1ee7a196ea5b24eb007bad0242cc3127fe96713939942bc9e720d7", size = 69750, upload-time = "2026-12-04T01:41:55.252Z" },
@@ -1002,7 +891,7 @@ name = "intel-cmplr-lib-ur"
 version = "2026.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "umf", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "umf", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/15/6d/b981353d0ba8dc6d54510aba97f67ddce3872a693f41841bb77a120f512c/intel_cmplr_lib_ur-2026.0.0-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:5fb75293e7f1f8377cda3aac44f4e7c0c1dd38e281fecefa76ca1459382763a4", size = 31565700, upload-time = "2026-04-24T14:10:16.369Z" },
@@ -1023,8 +912,8 @@ name = "intel-opencl-rt"
 version = "2026.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "intel-cmplr-lic-rt", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "tbb", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "intel-cmplr-lic-rt", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "tbb", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/69/74/abd666b4794af5852ca9b6467a34d013d570f6956bb9f723e245f7de20f8/intel_opencl_rt-2026.0.0-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:cd7afb2940c24ede9dadd1dfd772352cf47cbb4852a7d586aee73e19f8d70184", size = 209194229, upload-time = "2026-04-24T14:10:41.255Z" },
@@ -1036,7 +925,7 @@ name = "intel-openmp"
 version = "2026.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "intel-cmplr-lib-ur", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "intel-cmplr-lib-ur", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/6b/52/ad8da758c96299c27ac1f0345979f9202a517c4f18ef6a1e9b7a781d6948/intel_openmp-2026.0.0-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:c4605c63840d6dc0188610f9d0dcc5ae6c73c988f98c36c4bd807bcbd0de73bb", size = 57250534, upload-time = "2026-04-24T14:10:11.769Z" },
@@ -1057,9 +946,9 @@ name = "intel-sycl-rt"
 version = "2026.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "intel-cmplr-lib-rt", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "intel-cmplr-lib-ur", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "intel-cmplr-lic-rt", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "intel-cmplr-lib-rt", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "intel-cmplr-lib-ur", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "intel-cmplr-lic-rt", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/3a/7b/b70751dd0105741fdd23d064243291badf91cad9fd7375d1640893672524/intel_sycl_rt-2026.0.0-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:5ae2bf7ec928fe127ad693dd84d8fed27209be0790e36eabffb93a371ba174aa", size = 155981266, upload-time = "2026-04-24T14:10:28.877Z" },
@@ -1093,7 +982,7 @@ version = "0.2.8"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "torch", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32' or (extra != 'extra-10-transcribe-cuda' and extra != 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
-    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
     { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-cuda') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/1d/c6/5c2aea2b11ead1680bb5b17c996def31f8ccade471cada37cdb93855e06f/julius-0.2.8.tar.gz", hash = "sha256:d691e651200930affea4f6c849c26e95fec846087281ae3d1a7757eac90253d5", size = 48081, upload-time = "2026-06-03T16:05:34.52Z" }
@@ -1106,7 +995,7 @@ name = "kernels"
 version = "0.19.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "huggingface-hub", version = "2.6.0", source = { registry = "https://pypi.org/simple" } },
+    { name = "huggingface-hub" },
     { name = "packaging" },
     { name = "pyyaml" },
     { name = "tomlkit" },
@@ -1123,6 +1012,9 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/7e/1a/1c4d4c77361fc3454255384308679eff7a63f325a5d6e6f5313d5666da9b/kernels-0.19.1-cp310-abi3-musllinux_1_2_armv7l.whl", hash = "sha256:6014725d49f707c30679c11d5965f1105d6447cd2753c8df8eb82fc858b9ecd1", size = 2465333, upload-time = "2026-11-27T12:53:36.11Z" },
     { url = "https://files.pythonhosted.org/packages/39/3b/d70675f0bb014e10a74c9adc60037731f5280ede7929854f0764590a5e85/kernels-0.19.1-cp310-abi3-musllinux_1_2_i686.whl", hash = "sha256:dbfbf575b5525e44231716d2a958bef31a55b0d4e2ce113dc224f31409abe3e3", size = 2524719, upload-time = "2026-11-27T12:53:37.902Z" },
     { url = "https://files.pythonhosted.org/packages/b2/86/e2819fe2888f12a901b22d99c53677011a776d8c8ff28d7ffe25ea897b33/kernels-0.19.1-cp310-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:c12fe88a23b688d6c3bb79fc2e9c5e92258792bf5f09186171ba036f9e8c20c4", size = 2516828, upload-time = "2026-11-27T12:53:39.431Z" },
+    { url = "https://files.pythonhosted.org/packages/2e/fa/e31f3735606d547af623e448c18d4475d58010d2f34f5b79690af86eb75b/kernels-0.19.1-cp310-abi3-win32.whl", hash = "sha256:9f2c0a7254f72235bb404c6cde4dfd8e49a41d92bc7e155bcc1000ec01536cc2", size = 2170719, upload-time = "2026-11-27T12:53:41.178Z" },
+    { url = "https://files.pythonhosted.org/packages/86/ae/b63f31465e28b881bdf3f71e9a5d65145ff08eefd0720c23d43d72bc6ed2/kernels-0.19.1-cp310-abi3-win_amd64.whl", hash = "sha256:35e90d2dc1d78d67d2caf1e14aa6b3c41b6c3c6bcc3be8f5d1884785fc50bbd5", size = 2605090, upload-time = "2026-11-27T12:53:42.816Z" },
+    { url = "https://files.pythonhosted.org/packages/ee/8a/6925e83eaf36f9b08fe54bc15c5b26427c8f86757841543597888d90bd83/kernels-0.19.1-cp310-abi3-win_arm64.whl", hash = "sha256:ee301b1165faf7fa7fd88afad8488597d4d36ff312217a07fcddcd6ff2c1098e", size = 2552531, upload-time = "2026-11-27T12:53:44.493Z" },
     { url = "https://files.pythonhosted.org/packages/0c/cb/1cf2f7977b3135e4095b927ea61de940952aca6ffe997920441d4b9d555f/kernels-0.19.1-cp313-cp313-manylinux1_i686.manylinux_2_5_i686.whl", hash = "sha256:6356f358d3428065d625a3bdedec452758acb00aac0b695b85005283b8245d91", size = 2403156, upload-time = "2026-11-27T12:53:55.197Z" },
     { url = "https://files.pythonhosted.org/packages/82/5d/cbe427ef1ad8f174a154b69e0200007d09ac3e324b3077fa073398ec9ead/kernels-0.19.1-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:0b1006bc4ecd7b5ab1f458df8137f093e32eaf1085fcea929c0a241f3aff93eb", size = 2672474, upload-time = "2026-11-27T12:53:57.17Z" },
     { url = "https://files.pythonhosted.org/packages/72/a6/7613b691973ca4c675515d037ad94e3753ad9f2485b6c7a3fe7fc3aec827/kernels-0.19.1-cp315-abi3.abi3t-macosx_10_12_x86_64.whl", hash = "sha256:1a460f443030fcb83dac1e47c64e23c8dff577c385fab10b9cb72a10c94437d3", size = 2563129, upload-time = "2026-11-27T12:54:25.031Z" },
@@ -1137,6 +1029,9 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/89/4a/c9059eada14760513fac2395cd4fe830fb77c7e61280eb812649c404894d/kernels-0.19.1-cp315-abi3.abi3t-musllinux_1_2_armv7l.whl", hash = "sha256:62807b368aad6050856c415236f102a0338a281b54768342337222aed9fe1f98", size = 2520900, upload-time = "2026-11-27T12:54:40.883Z" },
     { url = "https://files.pythonhosted.org/packages/1f/e5/b94b950a1a09c0b21f73aaf836facba9b8d19dbd0e19947379e45bac1b18/kernels-0.19.1-cp315-abi3.abi3t-musllinux_1_2_i686.whl", hash = "sha256:d1ecc0fd9b8eb79fbeeec6bd3d0c9dee3fe4795882e5e5f73b12f2d4c628c7cf", size = 2566203, upload-time = "2026-11-27T12:54:42.411Z" },
     { url = "https://files.pythonhosted.org/packages/10/cc/a2f46fc6c8f9b7ea01842e94bae266b0a4cae076f90f99170c12dc981019/kernels-0.19.1-cp315-abi3.abi3t-musllinux_1_2_x86_64.whl", hash = "sha256:271b08f3d7d4f0c2d8e7e8743d64e669b31429d74871c21dd3d94a46a1c1874a", size = 2564450, upload-time = "2026-11-27T12:54:43.943Z" },
+    { url = "https://files.pythonhosted.org/packages/c7/21/4d01196f217ed298371f6f31d11a973d3cdffb0b0a7239495915990f70b2/kernels-0.19.1-cp315-abi3.abi3t-win32.whl", hash = "sha256:3b2f4eddecc1e6bdd8268bc55311c813813370e8ff19e55103d2efadb474885a", size = 2229001, upload-time = "2026-11-27T12:54:45.324Z" },
+    { url = "https://files.pythonhosted.org/packages/48/5d/324ea10dca9456f5e315e593ef79278af0e154295072fc42b396344e00ec/kernels-0.19.1-cp315-abi3.abi3t-win_amd64.whl", hash = "sha256:0b048108bbbc2eccb23dc570501b9ad9d8aab5f8bedfb32bcbc8e461374f1a61", size = 2677998, upload-time = "2026-11-27T12:54:46.861Z" },
+    { url = "https://files.pythonhosted.org/packages/87/bf/5d724326026269c19346194e07417cc091a83a5bc8caee30fd4a3953ea3f/kernels-0.19.1-cp315-abi3.abi3t-win_arm64.whl", hash = "sha256:ef17f07c799993bbc6c1a92df14e252e029f9fd35b35f0bf783cc1cf100037f5", size = 2613639, upload-time = "2026-11-27T12:54:48.513Z" },
 ]
 
 [[package]]
@@ -1222,7 +1117,7 @@ dependencies = [
     { name = "pytorch-lightning" },
     { name = "pyyaml" },
     { name = "torch", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32' or (extra != 'extra-10-transcribe-cuda' and extra != 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
-    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
     { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-cuda') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
     { name = "torchmetrics" },
     { name = "tqdm" },
@@ -1401,9 +1296,9 @@ name = "mkl"
 version = "2026.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "intel-openmp", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "onemkl-license", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "tbb", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "intel-openmp", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "onemkl-license", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "tbb", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/91/97/06ad1072db8a3c4d1e6237badf660c4c754d2b513264996121c2b666d65d/mkl-2026.0.0-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:4a9525ddd671b422fedfc690dd9270beb65c8cbd47044b52d2a4e3f6162c9de6", size = 224036598, upload-time = "2026-04-24T14:12:43.717Z" },
@@ -1435,7 +1330,7 @@ dependencies = [
     { name = "certifi", version = "2026.11.20", source = { registry = "https://pypi.org/simple" } },
     { name = "filelock", version = "4.3.0", source = { registry = "https://pypi.org/simple" } },
     { name = "fsspec", version = "2026.9.0", source = { registry = "https://pypi.org/simple" } },
-    { name = "huggingface-hub", version = "2.6.0", source = { registry = "https://pypi.org/simple" } },
+    { name = "huggingface-hub" },
     { name = "jinja2" },
     { name = "miniaudio" },
     { name = "mlx" },
@@ -1582,40 +1477,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/6a/51/63fe664f3908c97be9d2e4f1158eb633317598cfa6e1fc14af5383f17512/networkx-3.6.1.tar.gz", hash = "sha256:26b7c357accc0c8cde558ad486283728b65b6a95d85ee1cd66bafab4c8168509", size = 2517025, upload-time = "2025-12-08T17:02:39.908Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/9e/c9/b2622292ea83fbb4ec318f5b9ab867d0a28ab43c5717bb85b0a5f6b3b0a4/networkx-3.6.1-py3-none-any.whl", hash = "sha256:d47fbf302e7d9cbbb9e2555a0d267983d2aa476bac30e90dfbe5669bd57f3762", size = 2068504, upload-time = "2025-12-08T17:02:38.159Z" },
-]
-
-[[package]]
-name = "ninja"
-version = "1.13.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/43/73/79a0b22fc731989c708068427579e840a6cf4e937fe7ae5c5d0b7356ac22/ninja-1.13.0.tar.gz", hash = "sha256:4a40ce995ded54d9dc24f8ea37ff3bf62ad192b547f6c7126e7e25045e76f978", size = 242558, upload-time = "2025-08-11T15:10:19.421Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/95/97/51359c77527d45943fe7a94d00a3843b81162e6c4244b3579fe8fc54cb9c/ninja-1.13.0-py3-none-win32.whl", hash = "sha256:8cfbb80b4a53456ae8a39f90ae3d7a2129f45ea164f43fadfa15dc38c4aef1c9", size = 267201, upload-time = "2025-08-11T15:10:15.158Z" },
-    { url = "https://files.pythonhosted.org/packages/29/45/c0adfbfb0b5895aa18cec400c535b4f7ff3e52536e0403602fc1a23f7de9/ninja-1.13.0-py3-none-win_amd64.whl", hash = "sha256:fb8ee8719f8af47fed145cced4a85f0755dd55d45b2bddaf7431fa89803c5f3e", size = 309975, upload-time = "2025-08-11T15:10:16.697Z" },
-    { url = "https://files.pythonhosted.org/packages/df/93/a7b983643d1253bb223234b5b226e69de6cda02b76cdca7770f684b795f5/ninja-1.13.0-py3-none-win_arm64.whl", hash = "sha256:3c0b40b1f0bba764644385319028650087b4c1b18cdfa6f45cb39a3669b81aa9", size = 290806, upload-time = "2025-08-11T15:10:18.018Z" },
-]
-
-[[package]]
-name = "nncf"
-version = "3.3.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "networkx" },
-    { name = "ninja" },
-    { name = "numpy" },
-    { name = "openvino-telemetry" },
-    { name = "packaging" },
-    { name = "psutil" },
-    { name = "pydot" },
-    { name = "rich" },
-    { name = "safetensors", version = "0.7.0", source = { registry = "https://pypi.org/simple" } },
-    { name = "scikit-learn" },
-    { name = "scipy" },
-    { name = "tabulate" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/62/7d/3749a03e3efd2dd355be985b634a3163f9a9b9e2c0495160b6362cb4be97/nncf-3.3.0.tar.gz", hash = "sha256:3dbcbc1ad4f399deed139041fae1fedd4b8aa5749e30af522fcc5a6c2af73e42", size = 556438, upload-time = "2026-08-05T13:49:34.999Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/d0/b3/fe048343262827570d9e4383c90a9eb5d4b71e3378947d3f64c53d7df4f5/nncf-3.3.0-py3-none-any.whl", hash = "sha256:855f1e7099f01ff3a9868cf6d56850e1149691ab0db5ac76ab812ae8b0fba338", size = 794974, upload-time = "2026-08-05T13:49:33.587Z" },
 ]
 
 [[package]]
@@ -1828,9 +1689,9 @@ name = "onemkl-sycl-blas"
 version = "2026.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "dpcpp-cpp-rt", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "intel-opencl-rt", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "mkl", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "dpcpp-cpp-rt", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "intel-opencl-rt", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "mkl", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/71/41/d22e73b1258611e174ef8dfdb21dd34645d97f06b7483df89f824a6b661c/onemkl_sycl_blas-2026.0.0-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:f3c369f69f3a17ac4b01c6dc31159505c8fac46a2e2f681221462578ea036109", size = 20658228, upload-time = "2026-04-24T14:13:05.577Z" },
@@ -1842,9 +1703,9 @@ name = "onemkl-sycl-dft"
 version = "2026.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "dpcpp-cpp-rt", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "intel-opencl-rt", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "mkl", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "dpcpp-cpp-rt", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "intel-opencl-rt", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "mkl", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/5f/c1/06fc9c690ed9122e9e616d3088f06bf33367ed1a45a9485a30a4682b5004/onemkl_sycl_dft-2026.0.0-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:e6eabc72f8311d8faad9c841cd6e966680134dd94308d58f33e9cc06900d733d", size = 6691190, upload-time = "2026-04-24T14:13:26.074Z" },
@@ -1856,10 +1717,10 @@ name = "onemkl-sycl-lapack"
 version = "2026.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "dpcpp-cpp-rt", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "intel-opencl-rt", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "mkl", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "onemkl-sycl-blas", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "dpcpp-cpp-rt", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "intel-opencl-rt", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "mkl", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "onemkl-sycl-blas", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/79/41/5f471e4c2333dfa4641aa94bc432a369268b6223c333b5a38d1f97505ce6/onemkl_sycl_lapack-2026.0.0-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:f128bc8142082a9de735a6d0b8e2de3d8ca145db57616e2dd8d2a26f5df1714b", size = 8396267, upload-time = "2026-04-24T14:13:01.389Z" },
@@ -1871,9 +1732,9 @@ name = "onemkl-sycl-rng"
 version = "2026.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "dpcpp-cpp-rt", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "intel-opencl-rt", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "mkl", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "dpcpp-cpp-rt", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "intel-opencl-rt", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "mkl", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/76/8b/3dece5b2f41b9e30b0ec77f336099493eefc43bd0c811ac9f6550a86c369/onemkl_sycl_rng-2026.0.0-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:b9fbd260ac3dcf52d50ab5abb89760d871ba1fab7f613caf68e265d7e3221841", size = 23552806, upload-time = "2026-04-24T14:12:53.548Z" },
@@ -1885,10 +1746,10 @@ name = "onemkl-sycl-sparse"
 version = "2026.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "dpcpp-cpp-rt", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "intel-opencl-rt", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "mkl", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "onemkl-sycl-blas", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "dpcpp-cpp-rt", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "intel-opencl-rt", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "mkl", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "onemkl-sycl-blas", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/9a/aa/bf9bf4b05ee52ecbda5d8260ac3e579b61a360a81750d2c5aba57a8996e5/onemkl_sycl_sparse-2026.0.0-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:ee1e38be9c872d75bb61181b7791e67dd29b010dc20a2cd59716e1e0b4d45328", size = 21623255, upload-time = "2026-04-24T14:13:22.823Z" },
@@ -2033,97 +1894,6 @@ wheels = [
 ]
 
 [[package]]
-name = "openvino"
-version = "2026.3.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "numpy" },
-    { name = "openvino-telemetry" },
-]
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/48/f8/f71508784562a3d427f52f59d74a6364d559e6e82bb112cab5d6a6a677bb/openvino-2026.3.0-22451-cp313-cp313-win_amd64.whl", hash = "sha256:1c41f2d1072d600c260741b350aaf4a09d53f821a9a8fc8989bdc79a46b50a2c", size = 75797507, upload-time = "2026-08-04T09:06:51.858Z" },
-]
-
-[[package]]
-name = "openvino-genai"
-version = "2026.3.0.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "openvino-tokenizers" },
-]
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/50/74/cec114195adf6237c000fabd6c5da61f04edf3b1d719db7601e452977e4f/openvino_genai-2026.3.0.0-2495-cp313-cp313-win_amd64.whl", hash = "sha256:08411eb51bd0bddc717e2d97c541cc5cc946bde70e74da6dd7428149e5e0cdbb", size = 3669271, upload-time = "2026-08-04T09:35:02.699Z" },
-]
-
-[[package]]
-name = "openvino-telemetry"
-version = "2025.2.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/71/8a/89d82f1a9d913fb266c2e6dc2f6030935db24b7152963a8db6c4f039787f/openvino_telemetry-2025.2.0.tar.gz", hash = "sha256:8bf8127218e51e99547bf38b8fb85a8b31c9bf96e6f3a82eb0b3b6a34155977c", size = 18894, upload-time = "2025-07-07T10:29:51.159Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/3b/ac/5ab0ca0aa269ad3c73f7bfc3801b10e5f56f75a31bf68c1ae8bd51cf70a4/openvino_telemetry-2025.2.0-py3-none-any.whl", hash = "sha256:bcb667e83a44f202ecf4cfa49281715c6d7e21499daec04ff853b7f964833599", size = 25227, upload-time = "2025-07-07T10:29:50.189Z" },
-]
-
-[[package]]
-name = "openvino-tokenizers"
-version = "2026.3.0.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "openvino" },
-]
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/c9/65/707874d377a245fbc5fbeaeac77e4aaf878f4e0938ab9d1203f8b01e5aab/openvino_tokenizers-2026.3.0.0-py3-none-win_amd64.whl", hash = "sha256:7c6fb2f1e9b6c3c4b2bdb992e69ef97869787d8486b193d155d24aaa9cd5fed0", size = 1541664, upload-time = "2026-08-04T09:28:15.307Z" },
-]
-
-[[package]]
-name = "optimum"
-version = "2.3.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "huggingface-hub", version = "1.12.0", source = { registry = "https://pypi.org/simple" } },
-    { name = "numpy" },
-    { name = "packaging" },
-    { name = "torch", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-10-transcribe-cuda' and extra != 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
-    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "extra == 'extra-10-transcribe-xpu'" },
-    { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "extra == 'extra-10-transcribe-cuda'" },
-    { name = "transformers", version = "5.5.4", source = { registry = "https://pypi.org/simple" }, extra = ["torch"] },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/d9/76/e4ac0c4b398ed3fe2d41e0058002d276896b9a15a54be16889d8e0d3ee92/optimum-2.3.0.tar.gz", hash = "sha256:aa96ad535a5cec68d12c6372574125452284632fe13699633a61e8bbfb09c4df", size = 124929, upload-time = "2026-08-04T15:35:18.895Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/8c/f9/a16609b4e4fc592653d9f2a0413689da686a94d0040f3a2fabfff5b5894c/optimum-2.3.0-py3-none-any.whl", hash = "sha256:3e9b217b4ab21fd4cf894a987002ee7d3626114e009592babf084c2f1a0f3b5f", size = 160922, upload-time = "2026-08-04T15:35:17.411Z" },
-]
-
-[[package]]
-name = "optimum-intel"
-version = "2.1.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "huggingface-hub", version = "1.12.0", source = { registry = "https://pypi.org/simple" } },
-    { name = "nncf" },
-    { name = "openvino" },
-    { name = "openvino-tokenizers" },
-    { name = "optimum" },
-    { name = "requests" },
-    { name = "safetensors", version = "0.7.0", source = { registry = "https://pypi.org/simple" } },
-    { name = "setuptools" },
-    { name = "torch", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-10-transcribe-cuda' and extra != 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
-    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "extra == 'extra-10-transcribe-xpu'" },
-    { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "extra == 'extra-10-transcribe-cuda'" },
-    { name = "transformers", version = "5.5.4", source = { registry = "https://pypi.org/simple" }, extra = ["torch"] },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/9d/df/498acf3432bdf4b7e4bf2b5d66a9c6d87275eded2b6d0d2258c7c8490f31/optimum_intel-2.1.0.tar.gz", hash = "sha256:8d4c0c80af19c9048bc2e58f36f510fa7a66c051089fcf253ffc0ba2b6f1386f", size = 385587, upload-time = "2026-08-05T14:14:02.762Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/66/a4/d969866a78e854dcf231f2007f6bca9947f684b83bf72ed8ff5825a21c65/optimum_intel-2.1.0-py3-none-any.whl", hash = "sha256:e028c39b66552c7c977968e0df3c160b695fe5cc82d7143f0939576ecb4bb483", size = 414989, upload-time = "2026-08-05T14:14:01.259Z" },
-]
-
-[package.optional-dependencies]
-openvino = [
-    { name = "nncf" },
-    { name = "openvino" },
-    { name = "openvino-tokenizers" },
-]
-
-[[package]]
 name = "optuna"
 version = "4.9.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2177,20 +1947,17 @@ version = "0.21.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "accelerate" },
-    { name = "huggingface-hub", version = "1.12.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
-    { name = "huggingface-hub", version = "2.6.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
+    { name = "huggingface-hub" },
     { name = "numpy" },
     { name = "packaging" },
     { name = "psutil" },
     { name = "pyyaml" },
-    { name = "safetensors", version = "0.7.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
-    { name = "safetensors", version = "0.8.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
+    { name = "safetensors" },
     { name = "torch", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32' or (extra != 'extra-10-transcribe-cuda' and extra != 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
-    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
     { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-cuda') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
     { name = "tqdm" },
-    { name = "transformers", version = "5.5.4", source = { registry = "https://pypi.org/simple" }, extra = ["torch"], marker = "sys_platform == 'win32'" },
-    { name = "transformers", version = "5.27.0", source = { registry = "https://pypi.org/simple" }, extra = ["torch"], marker = "sys_platform == 'linux'" },
+    { name = "transformers", version = "5.27.0", source = { registry = "https://pypi.org/simple" }, extra = ["torch"], marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
     { name = "transformers", version = "5.28.0.dev0", source = { git = "https://github.com/huggingface/transformers?rev=4d3c8dcf9064055d92f5ff36b6b5e25706cb79c0#4d3c8dcf9064055d92f5ff36b6b5e25706cb79c0" }, extra = ["torch"], marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/80/af/2e08abf1cd3b8792a02f5116808f2398c2f77ecdff801ced2ce16007a6f9/peft-0.21.2.tar.gz", hash = "sha256:b803ccfb3f3f316004d850284306687833a2235ea278fb56abc856203456142e", size = 983614, upload-time = "2026-10-01T10:26:36.129Z" }
@@ -2297,8 +2064,7 @@ name = "presidio-analyzer"
 version = "2.2.364"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "click", version = "8.3.1", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
-    { name = "click", version = "8.5.1", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
+    { name = "click" },
     { name = "numpy" },
     { name = "phonenumbers" },
     { name = "pydantic" },
@@ -2315,11 +2081,9 @@ wheels = [
 [package.optional-dependencies]
 gliner = [
     { name = "gliner" },
-    { name = "huggingface-hub", version = "1.12.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
-    { name = "huggingface-hub", version = "2.6.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
+    { name = "huggingface-hub" },
     { name = "onnxruntime" },
-    { name = "transformers", version = "5.5.4", source = { registry = "https://pypi.org/simple" }, extra = ["torch"], marker = "sys_platform == 'win32'" },
-    { name = "transformers", version = "5.27.0", source = { registry = "https://pypi.org/simple" }, extra = ["torch"], marker = "sys_platform == 'linux'" },
+    { name = "transformers", version = "5.27.0", source = { registry = "https://pypi.org/simple" }, extra = ["torch"], marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
     { name = "transformers", version = "5.28.0.dev0", source = { git = "https://github.com/huggingface/transformers?rev=4d3c8dcf9064055d92f5ff36b6b5e25706cb79c0#4d3c8dcf9064055d92f5ff36b6b5e25706cb79c0" }, extra = ["torch"], marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
 ]
 
@@ -2443,8 +2207,7 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "asteroid-filterbanks" },
     { name = "einops" },
-    { name = "huggingface-hub", version = "1.12.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
-    { name = "huggingface-hub", version = "2.6.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
+    { name = "huggingface-hub" },
     { name = "lightning" },
     { name = "matplotlib" },
     { name = "opentelemetry-api" },
@@ -2457,13 +2220,13 @@ dependencies = [
     { name = "pyannoteai-sdk" },
     { name = "pytorch-metric-learning" },
     { name = "rich" },
-    { name = "safetensors", version = "0.7.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
-    { name = "safetensors", version = "0.8.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
+    { name = "safetensors" },
     { name = "torch", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32' or (extra != 'extra-10-transcribe-cuda' and extra != 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
-    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
     { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-cuda') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
     { name = "torch-audiomentations" },
-    { name = "torchaudio" },
+    { name = "torchaudio", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32' or extra != 'extra-10-transcribe-cuda' or extra == 'extra-10-transcribe-xpu'" },
+    { name = "torchaudio", version = "2.11.0+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-cuda') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
     { name = "torchcodec" },
     { name = "torchmetrics" },
 ]
@@ -2599,18 +2362,6 @@ wheels = [
 ]
 
 [[package]]
-name = "pydot"
-version = "3.0.4"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "pyparsing" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/66/dd/e0e6a4fb84c22050f6a9701ad9fd6a67ef82faa7ba97b97eb6fdc6b49b34/pydot-3.0.4.tar.gz", hash = "sha256:3ce88b2558f3808b0376f22bfa6c263909e1c3981e2a7b629b65b451eee4a25d", size = 168167, upload-time = "2025-01-05T16:18:45.763Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/b0/5f/1ebfd430df05c4f9e438dd3313c4456eab937d976f6ab8ce81a98f9fb381/pydot-3.0.4-py3-none-any.whl", hash = "sha256:bfa9c3fc0c44ba1d132adce131802d7df00429d1a79cc0346b0a5cd374dbe9c6", size = 35776, upload-time = "2025-01-05T16:18:42.836Z" },
-]
-
-[[package]]
 name = "pygments"
 version = "2.20.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2697,7 +2448,7 @@ dependencies = [
     { name = "packaging" },
     { name = "pyyaml" },
     { name = "torch", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32' or (extra != 'extra-10-transcribe-cuda' and extra != 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
-    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
     { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-cuda') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
     { name = "torchmetrics" },
     { name = "tqdm" },
@@ -2717,7 +2468,7 @@ dependencies = [
     { name = "numpy" },
     { name = "scikit-learn" },
     { name = "torch", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32' or (extra != 'extra-10-transcribe-cuda' and extra != 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
-    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
     { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-cuda') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
     { name = "tqdm" },
 ]
@@ -2825,8 +2576,7 @@ dependencies = [
     { name = "certifi", version = "2026.1.4", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
     { name = "certifi", version = "2026.11.20", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
     { name = "charset-normalizer" },
-    { name = "idna", version = "3.11", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
-    { name = "idna", version = "3.21", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
+    { name = "idna" },
     { name = "urllib3", version = "2.6.3", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
     { name = "urllib3", version = "2.8.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
 ]
@@ -2862,25 +2612,8 @@ wheels = [
 
 [[package]]
 name = "safetensors"
-version = "0.7.0"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "sys_platform == 'win32'",
-]
-sdist = { url = "https://files.pythonhosted.org/packages/29/9c/6e74567782559a63bd040a236edca26fd71bc7ba88de2ef35d75df3bca5e/safetensors-0.7.0.tar.gz", hash = "sha256:07663963b67e8bd9f0b8ad15bb9163606cd27cc5a1b96235a50d8369803b96b0", size = 200878, upload-time = "2025-11-19T15:18:43.199Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/05/e5/cb4b713c8a93469e3c5be7c3f8d77d307e65fe89673e731f5c2bfd0a9237/safetensors-0.7.0-cp38-abi3-win32.whl", hash = "sha256:c74af94bf3ac15ac4d0f2a7c7b4663a15f8c2ab15ed0fc7531ca61d0835eccba", size = 326423, upload-time = "2025-11-19T15:18:45.74Z" },
-    { url = "https://files.pythonhosted.org/packages/5d/e6/ec8471c8072382cb91233ba7267fd931219753bb43814cbc71757bfd4dab/safetensors-0.7.0-cp38-abi3-win_amd64.whl", hash = "sha256:d1239932053f56f3456f32eb9625590cc7582e905021f94636202a864d470755", size = 341380, upload-time = "2025-11-19T15:18:44.427Z" },
-]
-
-[[package]]
-name = "safetensors"
 version = "0.8.0"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "sys_platform == 'darwin'",
-    "sys_platform == 'linux'",
-]
 sdist = { url = "https://files.pythonhosted.org/packages/45/06/f955dbbb1859e3bd23c8ac6141af5106e7ad5fedec4a3a6e3d60f94b7001/safetensors-0.8.0.tar.gz", hash = "sha256:fabaf3e0f18a6618d9b36560682562157f77c2b71fcffc7b432be2baed9d753d", size = 325846, upload-time = "2026-06-09T07:52:25.563Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/39/a0/f718cda65b05407d228f97602cf60dca269c979867aa5beb25410de26cd3/safetensors-0.8.0-cp310-abi3-macosx_10_12_x86_64.whl", hash = "sha256:c554f85858e05226d3c2828e32395e677434685d6d94594a41643361c5e837f0", size = 473568, upload-time = "2026-06-09T07:52:18.829Z" },
@@ -2896,6 +2629,9 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/72/e3/68cd3fa5b48488e84add63e04cb12f3bc28ae4638c06d4508c6e88823d0e/safetensors-0.8.0-cp310-abi3-musllinux_1_2_armv7l.whl", hash = "sha256:4a95ae2b05d7726d751da4ebf626a2ca782b706e101bd894c95bc2450b1cffcc", size = 786679, upload-time = "2026-06-09T07:52:21.322Z" },
     { url = "https://files.pythonhosted.org/packages/29/4b/1c19c509d56e01f4fbb3d0a2e597450f6cc04d1d56cf52defb0a62dfd715/safetensors-0.8.0-cp310-abi3-musllinux_1_2_i686.whl", hash = "sha256:3ae091f16662658bdc019a4ff6cb4c085bb7d725eb5978b183ffd265863b6d2d", size = 765683, upload-time = "2026-06-09T07:52:22.594Z" },
     { url = "https://files.pythonhosted.org/packages/27/43/41c1621732edd934d868a00d1b891584c892a7b62a9aab82ea5a0a5623ee/safetensors-0.8.0-cp310-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:8e080062fcde23be189565e1c3305d16751a218ecf9412c8601e64204eb6f846", size = 722361, upload-time = "2026-06-09T07:52:23.924Z" },
+    { url = "https://files.pythonhosted.org/packages/8e/3f/73ccf82579412b4a71c4ca673f10b5f1f888d7cf5af7fe24f27d30307be4/safetensors-0.8.0-cp310-abi3-win32.whl", hash = "sha256:2ddf52eac562eda224f99acfa7889d02968c1fd59a5b011ae7d8137c37e9c02d", size = 342401, upload-time = "2026-06-09T07:52:28.895Z" },
+    { url = "https://files.pythonhosted.org/packages/1b/6d/3fba214c1e5e0f69991677ec3bc17023f0421776975e1de0c682dca475e2/safetensors-0.8.0-cp310-abi3-win_amd64.whl", hash = "sha256:096ec1a98435df7beb08853bb5aa9081a84f23d0adc67ed1a0a10550f608373f", size = 355540, upload-time = "2026-06-09T07:52:27.832Z" },
+    { url = "https://files.pythonhosted.org/packages/8d/fc/7eedc3510d97878876e32774eebbeb61c43f148a96e915c84229a3e967aa/safetensors-0.8.0-cp310-abi3-win_arm64.whl", hash = "sha256:f7838e5135a406ad3e02efdcb8cf2e5397d368b0154537c4fec682dbc544d452", size = 340500, upload-time = "2026-06-09T07:52:26.745Z" },
 ]
 
 [[package]]
@@ -3122,7 +2858,7 @@ name = "sqlalchemy"
 version = "2.0.51"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "greenlet", marker = "platform_machine == 'AMD64' or platform_machine == 'WIN32' or platform_machine == 'amd64' or platform_machine == 'ppc64le' or platform_machine == 'win32' or platform_machine == 'x86_64' or platform_machine == 'aarch64' and (sys_platform == 'linux' or sys_platform == 'win32')" },
+    { name = "greenlet", marker = "platform_machine == 'AMD64' or platform_machine == 'WIN32' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'ppc64le' or platform_machine == 'win32' or platform_machine == 'x86_64'" },
     { name = "typing-extensions", version = "4.15.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
     { name = "typing-extensions", version = "4.16.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
 ]
@@ -3169,20 +2905,11 @@ wheels = [
 ]
 
 [[package]]
-name = "tabulate"
-version = "0.10.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/46/58/8c37dea7bbf769b20d58e7ace7e5edfe65b849442b00ffcdd56be88697c6/tabulate-0.10.0.tar.gz", hash = "sha256:e2cfde8f79420f6deeffdeda9aaec3b6bc5abce947655d17ac662b126e48a60d", size = 91754, upload-time = "2026-03-04T18:55:34.402Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/99/55/db07de81b5c630da5cbf5c7df646580ca26dfaefa593667fc6f2fe016d2e/tabulate-0.10.0-py3-none-any.whl", hash = "sha256:f0b0622e567335c8fabaaa659f1b33bcb6ddfe2e496071b743aa113f8774f2d3", size = 39814, upload-time = "2026-03-04T18:55:31.284Z" },
-]
-
-[[package]]
 name = "tbb"
 version = "2023.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "tcmlib", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "tcmlib", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/aa/d2/9a994ce9b18182b04783282eba77e236d23919acf42a886d72fe14fc78a4/tbb-2023.0.0-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:482f57656386ea14b96e8da36b3fcc4cd880834ef0f328ba09e8e2e3c639285e", size = 6785156, upload-time = "2026-04-24T14:10:01.59Z" },
@@ -3244,8 +2971,7 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "filelock", version = "3.29.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
     { name = "filelock", version = "4.3.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
-    { name = "idna", version = "3.11", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
-    { name = "idna", version = "3.21", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
+    { name = "idna" },
     { name = "requests" },
     { name = "requests-file" },
 ]
@@ -3256,31 +2982,10 @@ wheels = [
 
 [[package]]
 name = "tokenizers"
-version = "0.22.2"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "sys_platform == 'win32'",
-]
-dependencies = [
-    { name = "huggingface-hub", version = "1.12.0", source = { registry = "https://pypi.org/simple" } },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/73/6f/f80cfef4a312e1fb34baf7d85c72d4411afde10978d4657f8cdd811d3ccc/tokenizers-0.22.2.tar.gz", hash = "sha256:473b83b915e547aa366d1eee11806deaf419e17be16310ac0a14077f1e28f917", size = 372115, upload-time = "2026-01-05T10:45:15.988Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/fd/18/a545c4ea42af3df6effd7d13d250ba77a0a86fb20393143bbb9a92e434d4/tokenizers-0.22.2-cp39-abi3-win32.whl", hash = "sha256:a6bf3f88c554a2b653af81f3204491c818ae2ac6fbc09e76ef4773351292bc92", size = 2502363, upload-time = "2026-01-05T10:45:20.593Z" },
-    { url = "https://files.pythonhosted.org/packages/65/71/0670843133a43d43070abeb1949abfdef12a86d490bea9cd9e18e37c5ff7/tokenizers-0.22.2-cp39-abi3-win_amd64.whl", hash = "sha256:c9ea31edff2968b44a88f97d784c2f16dc0729b8b143ed004699ebca91f05c48", size = 2747786, upload-time = "2026-01-05T10:45:18.411Z" },
-    { url = "https://files.pythonhosted.org/packages/72/f4/0de46cfa12cdcbcd464cc59fde36912af405696f687e53a091fb432f694c/tokenizers-0.22.2-cp39-abi3-win_arm64.whl", hash = "sha256:9ce725d22864a1e965217204946f830c37876eee3b2ba6fc6255e8e903d5fcbc", size = 2612133, upload-time = "2026-01-05T10:45:17.232Z" },
-]
-
-[[package]]
-name = "tokenizers"
 version = "0.23.3"
 source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "sys_platform == 'darwin'",
-    "sys_platform == 'linux'",
-]
 dependencies = [
-    { name = "huggingface-hub", version = "2.6.0", source = { registry = "https://pypi.org/simple" } },
+    { name = "huggingface-hub" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/e0/7c/2cabb2174e772636683008f2c5621949b645da7d303c596589e84516a184/tokenizers-0.23.3.tar.gz", hash = "sha256:cded33237c77caeef62944d32aa9a7ef42bdce2b3497e18d137e072a8c4be438", size = 385286, upload-time = "2026-10-09T10:16:55.759Z" }
 wheels = [
@@ -3297,6 +3002,9 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/c9/7d/a922e37ddd58d1b463bbc2ad08120c8f59c60b814cd353519a116b24f8ba/tokenizers-0.23.3-cp310-abi3-musllinux_1_2_armv7l.whl", hash = "sha256:d3407fb7b9c4d75dd68850ffd7180bc0a5d2dbaf0762d888e612f31fec3f9c6b", size = 9802957, upload-time = "2026-10-09T10:01:11.869Z" },
     { url = "https://files.pythonhosted.org/packages/4b/06/5d3f506a86ae0699a0e4ea05c05978f9aee169ef2c1d844e68c971cf8194/tokenizers-0.23.3-cp310-abi3-musllinux_1_2_i686.whl", hash = "sha256:84513ef0aeb8bf8f4ea11a2e8a7ac163ec5288aa115e649a59b470ac5c3107df", size = 10145487, upload-time = "2026-10-09T10:01:14.268Z" },
     { url = "https://files.pythonhosted.org/packages/26/e5/065625317690ea3548d834dad81f48ea1fd32e4964610e658e195d7fe28e/tokenizers-0.23.3-cp310-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:e05ab7baf7f47b406a95fea6f3b0a484b2ddcd9e1d14b68844c457eb755085a3", size = 10266026, upload-time = "2026-10-09T10:16:33.054Z" },
+    { url = "https://files.pythonhosted.org/packages/77/4e/babede85d0d19f5e3deeef0063e01848141329934d3d77c31b5cab5ac2b4/tokenizers-0.23.3-cp310-abi3-win32.whl", hash = "sha256:1ebf28794e7e4954e20a7f70fbea410b2d1f0418f7dbbca97ca384fcfef38c25", size = 2588086, upload-time = "2026-10-09T10:16:35.686Z" },
+    { url = "https://files.pythonhosted.org/packages/d1/6c/24f074c9a0efb98e61b20aafe6b2641922d5db24e447d5d6daffd9e17555/tokenizers-0.23.3-cp310-abi3-win_amd64.whl", hash = "sha256:1f0823bb00c5fdc98e487354d54dd55a03848d61a1a0bf29a68c77f24f3b26c3", size = 2872101, upload-time = "2026-10-09T10:16:37.533Z" },
+    { url = "https://files.pythonhosted.org/packages/53/77/a476b6f73a661c11d113a342d2326b91506cf2285f0995d1212a6bb2022d/tokenizers-0.23.3-cp310-abi3-win_arm64.whl", hash = "sha256:7e48734d2de9260d86f03ab056d2cfeeff3869f61dbd49aaa15a2793b5f3458b", size = 2742580, upload-time = "2026-10-09T10:16:39.244Z" },
 ]
 
 [[package]]
@@ -3355,31 +3063,31 @@ resolution-markers = [
     "sys_platform == 'win32'",
 ]
 dependencies = [
-    { name = "dpcpp-cpp-rt", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "filelock", version = "3.29.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "fsspec", version = "2026.3.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "intel-cmplr-lib-rt", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "intel-cmplr-lib-ur", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "intel-cmplr-lic-rt", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "intel-opencl-rt", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "intel-openmp", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "intel-pti", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "intel-sycl-rt", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "jinja2", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "mkl", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "networkx", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "onemkl-license", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "onemkl-sycl-blas", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "onemkl-sycl-dft", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "onemkl-sycl-lapack", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "onemkl-sycl-rng", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "onemkl-sycl-sparse", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "setuptools", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "sympy", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "tbb", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "tcmlib", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "typing-extensions", version = "4.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "umf", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "dpcpp-cpp-rt", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "filelock", version = "3.29.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "fsspec", version = "2026.3.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "intel-cmplr-lib-rt", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "intel-cmplr-lib-ur", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "intel-cmplr-lic-rt", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "intel-opencl-rt", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "intel-openmp", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "intel-pti", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "intel-sycl-rt", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "jinja2", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "mkl", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "networkx", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "onemkl-license", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "onemkl-sycl-blas", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "onemkl-sycl-dft", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "onemkl-sycl-lapack", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "onemkl-sycl-rng", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "onemkl-sycl-sparse", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "setuptools", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "sympy", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "tbb", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "tcmlib", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "typing-extensions", version = "4.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "umf", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
 ]
 wheels = [
     { url = "https://download-r2.pytorch.org/whl/xpu/torch-2.13.0%2Bxpu-cp313-cp313-manylinux_2_28_x86_64.whl", upload-time = "2026-07-08T11:29:03Z" },
@@ -3415,10 +3123,11 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "julius" },
     { name = "torch", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32' or (extra != 'extra-10-transcribe-cuda' and extra != 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
-    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
     { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-cuda') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
     { name = "torch-pitch-shift" },
-    { name = "torchaudio" },
+    { name = "torchaudio", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32' or extra != 'extra-10-transcribe-cuda' or extra == 'extra-10-transcribe-xpu'" },
+    { name = "torchaudio", version = "2.11.0+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-cuda') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/31/8d/2f8fd7e34c75f5ee8de4310c3bd3f22270acd44d1f809e2fe7c12fbf35f8/torch_audiomentations-0.12.0.tar.gz", hash = "sha256:b02d4c5eb86376986a53eb405cca5e34f370ea9284411237508e720c529f7888", size = 52094, upload-time = "2025-01-15T09:07:01.071Z" }
 wheels = [
@@ -3433,9 +3142,10 @@ dependencies = [
     { name = "packaging" },
     { name = "primepy" },
     { name = "torch", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32' or (extra != 'extra-10-transcribe-cuda' and extra != 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
-    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
     { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-cuda') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
-    { name = "torchaudio" },
+    { name = "torchaudio", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32' or extra != 'extra-10-transcribe-cuda' or extra == 'extra-10-transcribe-xpu'" },
+    { name = "torchaudio", version = "2.11.0+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-cuda') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/79/a6/722a832bca75d5079f6731e005b3d0c2eec7c6c6863d030620952d143d57/torch_pitch_shift-1.2.5.tar.gz", hash = "sha256:6e1c7531f08d0f407a4c55e5ff8385a41355c5c5d27ab7fa08632e51defbd0ed", size = 4725, upload-time = "2024-09-25T19:10:12.922Z" }
 wheels = [
@@ -3446,6 +3156,11 @@ wheels = [
 name = "torchaudio"
 version = "2.11.0"
 source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "sys_platform == 'darwin'",
+    "sys_platform == 'win32'",
+    "sys_platform == 'linux'",
+]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/fb/9e/f76fcd9877c8c78f258ee34e0fb8291fdb91e6218d582d9ca66b1e4bd4ae/torchaudio-2.11.0-cp313-cp313-macosx_12_0_arm64.whl", hash = "sha256:e3f9696a9ef1d49acc452159b052370c636406d072e9d8f10895fda87b591ea9", size = 679904, upload-time = "2026-03-23T18:13:28.329Z" },
     { url = "https://files.pythonhosted.org/packages/85/70/249c1498ebdad3e7752866635ec0855fc0dcf898beccda5a9d2b9df8e4d0/torchaudio-2.11.0-cp313-cp313-manylinux_2_28_aarch64.whl", hash = "sha256:b034d7672f1c415434f48ef17807f2cce47f29e8795338c751d4e596c9fbe8b5", size = 1618523, upload-time = "2026-03-23T18:13:15.703Z" },
@@ -3455,6 +3170,22 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/06/95/1ad1507482e7263e556709a3f5f87fecd375a0742cdaf238806c8e72eaad/torchaudio-2.11.0-cp313-cp313t-manylinux_2_28_aarch64.whl", hash = "sha256:9fe3083c62e035646483a14e180d33561bdc2eed436c9ab1259c137fb7120b4a", size = 1618546, upload-time = "2026-03-23T18:13:29.686Z" },
     { url = "https://files.pythonhosted.org/packages/98/4c/480328ba07487eb9890406720304d0d460dd7a6a64098614f5aa53b662ca/torchaudio-2.11.0-cp313-cp313t-manylinux_2_28_x86_64.whl", hash = "sha256:13cff988697ccbad539987599f9dc672f40c417bed67570b365e4e5002bbd096", size = 1771991, upload-time = "2026-03-23T18:13:30.843Z" },
     { url = "https://files.pythonhosted.org/packages/3e/98/5d4790e2d6548768999acd34999d5aeefce8bcc23a07afaa5f03e723f557/torchaudio-2.11.0-cp313-cp313t-win_amd64.whl", hash = "sha256:ed404c4399ad7f172c86a47c1b25293d322d1d58e26b10b0456a86cf67d37d84", size = 328661, upload-time = "2026-03-23T18:13:34.359Z" },
+]
+
+[[package]]
+name = "torchaudio"
+version = "2.11.0+cu130"
+source = { registry = "https://download.pytorch.org/whl/cu130" }
+resolution-markers = [
+    "sys_platform == 'win32'",
+]
+wheels = [
+    { url = "https://download-r2.pytorch.org/whl/cu130/torchaudio-2.11.0%2Bcu130-cp313-cp313-manylinux_2_28_aarch64.whl", hash = "sha256:23498b01097648e304e78d6495a9f5bdce8441a802afc3025e2561973d74c025", upload-time = "2026-03-23T15:50:26Z" },
+    { url = "https://download-r2.pytorch.org/whl/cu130/torchaudio-2.11.0%2Bcu130-cp313-cp313-manylinux_2_28_x86_64.whl", hash = "sha256:e9c07cfdab691454092ff12d21dd1407a4bb8ad081d38f222cf6fcf6abcc18c8", upload-time = "2026-03-23T15:50:26Z" },
+    { url = "https://download-r2.pytorch.org/whl/cu130/torchaudio-2.11.0%2Bcu130-cp313-cp313-win_amd64.whl", hash = "sha256:ce09a7b144b7982b46c8fe399cf5f91d43dda571e9d6ddba67e928567551f614", upload-time = "2026-03-23T15:50:26Z" },
+    { url = "https://download-r2.pytorch.org/whl/cu130/torchaudio-2.11.0%2Bcu130-cp313-cp313t-manylinux_2_28_aarch64.whl", hash = "sha256:f9b277a0d3b2ab4385778146b7e879716f36b6f2080f7190ec744e3383511791", upload-time = "2026-03-23T15:50:26Z" },
+    { url = "https://download-r2.pytorch.org/whl/cu130/torchaudio-2.11.0%2Bcu130-cp313-cp313t-manylinux_2_28_x86_64.whl", hash = "sha256:d07c4cbe4bec3e15bb18ba163058038f5f5fc1775c3061685c194439af4d2e9f", upload-time = "2026-03-23T15:50:26Z" },
+    { url = "https://download-r2.pytorch.org/whl/cu130/torchaudio-2.11.0%2Bcu130-cp313-cp313t-win_amd64.whl", hash = "sha256:b9dd151f06842ca77dc341aed94ea2f5d13a89e5027aa032a47198d073bcf3db", upload-time = "2026-03-23T15:50:26Z" },
 ]
 
 [[package]]
@@ -3477,7 +3208,7 @@ dependencies = [
     { name = "numpy" },
     { name = "packaging" },
     { name = "torch", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32' or (extra != 'extra-10-transcribe-cuda' and extra != 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
-    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
     { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-cuda') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/81/34/39b8b749333db56c0585d7a11fa62a283c087bb1dfc897d69fb8cedbefb1/torchmetrics-1.9.0.tar.gz", hash = "sha256:a488609948600df52d3db4fcdab02e62aab2a85ef34da67037dc3e65b8512faa", size = 581765, upload-time = "2026-03-09T17:41:22.443Z" }
@@ -3506,9 +3237,6 @@ dependencies = [
     { name = "gliner2", extra = ["local"] },
     { name = "librosa" },
     { name = "mlx-audio", extra = ["stt"], marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
-    { name = "openvino", marker = "sys_platform == 'win32'" },
-    { name = "openvino-genai", marker = "sys_platform == 'win32'" },
-    { name = "optimum-intel", extra = ["openvino"], marker = "sys_platform == 'win32'" },
     { name = "presidio-analyzer", extra = ["gliner"] },
     { name = "presidio-anonymizer" },
     { name = "pyannote-audio" },
@@ -3519,12 +3247,11 @@ dependencies = [
     { name = "sentencepiece" },
     { name = "spacy" },
     { name = "torch", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32' or (extra != 'extra-10-transcribe-cuda' and extra != 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
-    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
     { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-cuda') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
-    { name = "torchaudio", marker = "sys_platform != 'win32'" },
+    { name = "torchaudio", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
     { name = "tqdm" },
-    { name = "transformers", version = "5.5.4", source = { registry = "https://pypi.org/simple" }, extra = ["torch"], marker = "sys_platform == 'win32'" },
-    { name = "transformers", version = "5.27.0", source = { registry = "https://pypi.org/simple" }, extra = ["torch"], marker = "sys_platform == 'linux'" },
+    { name = "transformers", version = "5.27.0", source = { registry = "https://pypi.org/simple" }, extra = ["torch"], marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
     { name = "transformers", version = "5.28.0.dev0", source = { git = "https://github.com/huggingface/transformers?rev=4d3c8dcf9064055d92f5ff36b6b5e25706cb79c0#4d3c8dcf9064055d92f5ff36b6b5e25706cb79c0" }, extra = ["torch"], marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
 ]
 
@@ -3532,10 +3259,12 @@ dependencies = [
 cuda = [
     { name = "torch", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'win32' and extra == 'extra-10-transcribe-cuda') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
     { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-cuda') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "torchaudio", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'win32' and extra == 'extra-10-transcribe-cuda') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "torchaudio", version = "2.11.0+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-cuda') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
 ]
 xpu = [
-    { name = "torch", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
-    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "torch", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "(sys_platform != 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
 ]
 
 [package.dev-dependencies]
@@ -3549,9 +3278,6 @@ requires-dist = [
     { name = "gliner2", extras = ["local"], specifier = ">=2.1.0" },
     { name = "librosa", specifier = ">=0.11" },
     { name = "mlx-audio", extras = ["stt"], marker = "sys_platform == 'darwin'", specifier = ">=0.6.7" },
-    { name = "openvino", marker = "sys_platform == 'win32'", specifier = ">=2026.0" },
-    { name = "openvino-genai", marker = "sys_platform == 'win32'", specifier = ">=2026.0" },
-    { name = "optimum-intel", extras = ["openvino"], marker = "sys_platform == 'win32'", specifier = ">=2.1.0" },
     { name = "presidio-analyzer", extras = ["gliner"], specifier = ">=2.2.364" },
     { name = "presidio-anonymizer", specifier = ">=2.2.364" },
     { name = "pyannote-audio", specifier = ">=4,<5" },
@@ -3567,10 +3293,10 @@ requires-dist = [
     { name = "torch", marker = "sys_platform != 'win32' and extra == 'cuda'", specifier = ">=2.9" },
     { name = "torch", marker = "sys_platform != 'win32' and extra == 'xpu'", specifier = ">=2.9" },
     { name = "torchaudio", marker = "sys_platform == 'darwin' or sys_platform == 'linux'", specifier = ">=2.9" },
+    { name = "torchaudio", marker = "sys_platform == 'win32' and extra == 'cuda'", specifier = ">=2.9", index = "https://download.pytorch.org/whl/cu130", conflict = { package = "transcribe", extra = "cuda" } },
+    { name = "torchaudio", marker = "sys_platform != 'win32' and extra == 'cuda'", specifier = ">=2.9" },
     { name = "tqdm", specifier = ">=4.66.0" },
-    { name = "transformers", extras = ["torch"], marker = "sys_platform != 'darwin' and sys_platform != 'linux'", specifier = ">=4.57.0,<6" },
-    { name = "transformers", extras = ["torch"], marker = "sys_platform == 'darwin'", git = "https://github.com/huggingface/transformers?rev=4d3c8dcf9064055d92f5ff36b6b5e25706cb79c0" },
-    { name = "transformers", extras = ["torch"], marker = "sys_platform == 'linux'", specifier = ">=5.27.0,<6" },
+    { name = "transformers", extras = ["torch"], marker = "sys_platform != 'darwin'", specifier = ">=5.27.0,<6" },
 ]
 provides-extras = ["cuda", "xpu"]
 
@@ -3579,51 +3305,21 @@ dev = [{ name = "pytest", specifier = ">=9.1.1" }]
 
 [[package]]
 name = "transformers"
-version = "5.5.4"
-source = { registry = "https://pypi.org/simple" }
-resolution-markers = [
-    "sys_platform == 'win32'",
-]
-dependencies = [
-    { name = "huggingface-hub", version = "1.12.0", source = { registry = "https://pypi.org/simple" } },
-    { name = "numpy" },
-    { name = "packaging" },
-    { name = "pyyaml" },
-    { name = "regex" },
-    { name = "safetensors", version = "0.7.0", source = { registry = "https://pypi.org/simple" } },
-    { name = "tokenizers", version = "0.22.2", source = { registry = "https://pypi.org/simple" } },
-    { name = "tqdm" },
-    { name = "typer" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/a5/1e/1e244ab2ab50a863e6b52cc55761910567fa532b69a6740f6e99c5fdbd98/transformers-5.5.4.tar.gz", hash = "sha256:2e67cadba81fc7608cc07c4dd54f524820bc3d95b1cabd0ef3db7733c4f8b82e", size = 8227649, upload-time = "2026-04-13T16:55:55.181Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/29/fb/162a66789c65e5afa3b051309240c26bf37fbc8fea285b4546ae747995a2/transformers-5.5.4-py3-none-any.whl", hash = "sha256:0bd6281b82966fe5a7a16f553ea517a9db1dee6284d7cb224dfd88fc0dd1c167", size = 10236696, upload-time = "2026-04-13T16:55:51.497Z" },
-]
-
-[package.optional-dependencies]
-torch = [
-    { name = "accelerate" },
-    { name = "torch", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-10-transcribe-cuda' and extra != 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
-    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "extra == 'extra-10-transcribe-xpu'" },
-    { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "extra == 'extra-10-transcribe-cuda'" },
-]
-
-[[package]]
-name = "transformers"
 version = "5.27.0"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
+    "sys_platform == 'win32'",
     "sys_platform == 'linux'",
 ]
 dependencies = [
-    { name = "huggingface-hub", version = "2.6.0", source = { registry = "https://pypi.org/simple" } },
+    { name = "huggingface-hub" },
     { name = "kernels" },
     { name = "numpy" },
     { name = "packaging" },
     { name = "pyyaml" },
     { name = "regex" },
-    { name = "safetensors", version = "0.8.0", source = { registry = "https://pypi.org/simple" } },
-    { name = "tokenizers", version = "0.23.3", source = { registry = "https://pypi.org/simple" } },
+    { name = "safetensors" },
+    { name = "tokenizers" },
     { name = "tqdm" },
     { name = "typer" },
 ]
@@ -3636,7 +3332,9 @@ wheels = [
 torch = [
     { name = "accelerate" },
     { name = "kernels" },
-    { name = "torch", version = "2.11.0", source = { registry = "https://pypi.org/simple" } },
+    { name = "torch", version = "2.11.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32' or (extra != 'extra-10-transcribe-cuda' and extra != 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "torch", version = "2.13.0+xpu", source = { registry = "https://download.pytorch.org/whl/xpu" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
+    { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-cuda') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
 ]
 
 [[package]]
@@ -3647,14 +3345,14 @@ resolution-markers = [
     "sys_platform == 'darwin'",
 ]
 dependencies = [
-    { name = "huggingface-hub", version = "2.6.0", source = { registry = "https://pypi.org/simple" } },
+    { name = "huggingface-hub" },
     { name = "kernels" },
     { name = "numpy" },
     { name = "packaging" },
     { name = "pyyaml" },
     { name = "regex" },
-    { name = "safetensors", version = "0.8.0", source = { registry = "https://pypi.org/simple" } },
-    { name = "tokenizers", version = "0.23.3", source = { registry = "https://pypi.org/simple" } },
+    { name = "safetensors" },
+    { name = "tokenizers" },
     { name = "tqdm" },
     { name = "typer" },
 ]
@@ -3692,8 +3390,7 @@ version = "0.25.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "annotated-doc" },
-    { name = "click", version = "8.3.1", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
-    { name = "click", version = "8.5.1", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
+    { name = "click" },
     { name = "rich" },
     { name = "shellingham" },
 ]
@@ -3707,8 +3404,7 @@ name = "typer-slim"
 version = "0.21.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "click", version = "8.3.1", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
-    { name = "click", version = "8.5.1", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
+    { name = "click" },
     { name = "typing-extensions", version = "4.15.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
     { name = "typing-extensions", version = "4.16.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
 ]
@@ -3769,7 +3465,7 @@ name = "umf"
 version = "1.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "tcmlib", marker = "(sys_platform == 'win32' or extra == 'extra-10-transcribe-cuda') and extra == 'extra-10-transcribe-xpu'" },
+    { name = "tcmlib", marker = "(sys_platform == 'win32' and extra == 'extra-10-transcribe-xpu') or (extra == 'extra-10-transcribe-cuda' and extra == 'extra-10-transcribe-xpu')" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/c4/72/2e0182f4e6a727a15d0a8a99a82182a4f5bdec1a4f5767acfd2abdc72070/umf-1.1.0-py2.py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:567152c5ee6b8e16cc56b29a8a9a6b918de1febf89877f71ea2e8247ef39fc32", size = 424455, upload-time = "2026-04-24T14:13:51.436Z" },
@@ -3900,8 +3596,7 @@ name = "yarl"
 version = "1.24.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "idna", version = "3.11", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'win32'" },
-    { name = "idna", version = "3.21", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'win32'" },
+    { name = "idna" },
     { name = "multidict" },
     { name = "propcache" },
 ]

@@ -23,6 +23,10 @@ tests/swiss-dial-samples/
 
 # Generated benchmark and transcription outputs
 benchmarks/*.json
+# ...except the hand-kept runs quoted in the docs (synthetic demo audio only;
+# real-interview transcripts stay out of the repository)
+!benchmarks/cohere2-demo-windows.json
+!benchmarks/nemotron-demo-mac-mlx.json
 temp/
 transcriptions/
 # compare_setups.py output (raw transcripts of real interviews)

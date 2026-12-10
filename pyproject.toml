@@ -21,17 +21,14 @@ dependencies = [
     "spacy>=3.8.11",
     "torch>=2.9",
     "tqdm>=4.66.0",
-    # Linux needs a release that carries Cohere ASR v2 and Nemotron 3 Diarization
-    # (transformers 5.27); the Mac uses the git build below.
-    "transformers[torch]>=4.57.0,<6; sys_platform != 'linux'",
-    "transformers[torch]>=5.27.0,<6; sys_platform == 'linux'",
-    # Word timestamps of Cohere Transcribe 2.0 (--engine cohere2) use torchaudio's forced_align.
+    # Cohere ASR v2 (Cohere Transcribe 2.0) and Nemotron 3 Diarization landed in
+    # transformers 5.27, which Linux and Windows both resolve; the Mac uses the
+    # git build below.
+    "transformers[torch]>=5.27.0,<6; sys_platform != 'darwin'",
+    # Word timestamps of Cohere Transcribe 2.0 (--engine cohere2) use torchaudio's
+    # forced_align. On Windows it comes with the cuda extra (see below), because
+    # it has to match the CUDA build of torch.
     "torchaudio>=2.9; sys_platform == 'darwin' or sys_platform == 'linux'",
-    # Intel iGPU acceleration (Xe-LPG). OpenVINO is the fp16/int8 runtime;
-    # torch+xpu (see the index below) is the lower-effort comparison path.
-    "openvino>=2026.0; sys_platform == 'win32'",
-    "openvino-genai>=2026.0; sys_platform == 'win32'",
-    "optimum-intel[openvino]>=2.1.0; sys_platform == 'win32'",
     "librosa>=0.11",
     "python-docx>=1.2.0",
     "presidio-analyzer[gliner]>=2.2.364",
@@ -43,10 +40,12 @@ dependencies = [
 # Windows GPU builds of torch. PyPI torch is CPU-only on Windows, so pick one:
 #   uv sync --extra cuda   NVIDIA (CUDA 13; RTX 20xx or newer, driver >= 580)
 #   uv sync --extra xpu    Intel Arc / Xe iGPU
-# On macOS and Linux both extras resolve to the regular PyPI torch (on Linux it
-# already carries CUDA 13).
+# On macOS and Linux the extras change nothing: PyPI torch already carries CUDA 13
+# on Linux, and the Mac uses MPS. torchaudio rides along with the CUDA extra on
+# Windows because it has to match the torch build; it is what cohere2's word
+# times need, so the CUDA extra is what turns Cohere 2.0 on there.
 [project.optional-dependencies]
-cuda = ["torch>=2.9"]
+cuda = ["torch>=2.9", "torchaudio>=2.9"]
 xpu = ["torch>=2.9"]
 
 [[tool.uv.index]]
@@ -65,9 +64,15 @@ torch = [
     { index = "pytorch-cu130", extra = "cuda", marker = "sys_platform == 'win32'" },
     { index = "pytorch-xpu", extra = "xpu", marker = "sys_platform == 'win32'" },
 ]
+# Same index as torch, so torchaudio's CUDA runtime matches torch's. The xpu
+# extra has no torchaudio (the Intel index does not publish it), which is why
+# cohere2 is CUDA- or CPU-only on Windows.
+torchaudio = [
+    { index = "pytorch-cu130", extra = "cuda", marker = "sys_platform == 'win32'" },
+]
 # The Mac pins the transformers commit that first carried Cohere Transcribe 2.0 and
-# Nemotron 3 Diarization (tested 2026-12-08). Linux and Windows use PyPI releases:
-# Linux 5.27 has both models, Windows keeps the release optimum-intel allows.
+# Nemotron 3 Diarization (tested 2026-12-08). Linux and Windows use the 5.27 PyPI
+# release, which carries both models.
 transformers = { git = "https://github.com/huggingface/transformers", rev = "4d3c8dcf9064055d92f5ff36b6b5e25706cb79c0", marker = "sys_platform == 'darwin'" }
 
 [tool.uv]
@@ -85,10 +90,9 @@ conflicts = [
 # requirement that only has Linux wheels. Scope it to the Linux xpu extra so the
 # win32 splits stay solvable and a plain Linux sync never installs Intel's triton.
 override-dependencies = [
-    # gliner (via presidio-analyzer[gliner]) caps transformers below 5.23; every
-    # platform here needs a release that carries Cohere ASR v2 (see [tool.uv.sources]).
-    "transformers[torch]>=4.57.0,<6; sys_platform == 'win32'",
-    "transformers[torch]>=5.27.0,<6; sys_platform == 'linux'",
+    # gliner (via presidio-analyzer[gliner]) caps transformers below 5.23; Linux and
+    # Windows need a release that carries Cohere ASR v2 (see [tool.uv.sources]).
+    "transformers[torch]>=5.27.0,<6; sys_platform != 'darwin'",
     "transformers[torch]; sys_platform == 'darwin'",
     "triton-xpu; sys_platform == 'linux' and extra == 'xpu'",
     "pytorch-triton-xpu; sys_platform == 'linux' and extra == 'xpu'",

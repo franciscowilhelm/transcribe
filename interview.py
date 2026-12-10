@@ -74,8 +74,8 @@ def cohere2_available() -> bool:
 
     A capability check rather than a platform check: a Windows or Linux box with
     transformers 5.27+ and torchaudio can run Cohere 2.0 just like the Mac.
-    Windows currently resolves 5.5.4 and no torchaudio, so it falls back to the
-    Swiss fine-tune of Cohere 1.
+    Windows gets torchaudio from the cuda extra, so a plain `uv sync` there falls
+    back to the Swiss fine-tune of Cohere 1.
     """
     return can_run_cohere2()
 
@@ -371,8 +371,8 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true", help="Print the commands, run nothing")
     parser.add_argument(
         "--diarizer", choices=["pyannote", "nemotron"], default=default_diarizer(),
-        help="Speaker model for transcription (default: nemotron on Apple Silicon or "
-        "Linux, pyannote on Windows)",
+        help="Speaker model for transcription (default: nemotron wherever MLX or "
+        "transformers can run it, pyannote where neither can)",
     )
     args = parser.parse_args()
 

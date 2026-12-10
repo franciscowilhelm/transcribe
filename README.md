@@ -29,15 +29,17 @@ options and measurements.
 ### Transcription: Cohere Transcribe 2.0 (Mac and Linux/NVIDIA)
 
 [`CohereLabs/cohere-transcribe-2.0`](https://huggingface.co/CohereLabs/cohere-transcribe-2.0)
-(`-e cohere2`) is the default on Apple Silicon and Linux/NVIDIA. It is the base model, with no Swiss
+(`-e cohere2`) is the default on Apple Silicon, Linux/NVIDIA and Windows/NVIDIA. It is the base model, with no Swiss
 German fine-tune yet, run in verbatim mode (fillers and repeated words kept) and one
 speaker turn at a time. Spot-checked on three real interviews against transcripts
 corrected from the Cohere 1 fine-tune, it was better overall; its errors cluster in
 Swiss pronunciation that Standard German speakers would not use (such as *ch*). Word
 times come from the model's own aligner instead of being estimated. Use it with
 `--speakers`: on a stretch holding two voices it was seen to transcribe only one. It
-needs transformers with `cohere_asr_v2`: the Mac pins a git build in `pyproject.toml`,
-Linux has it in the 5.27 release, and Windows keeps the Cohere 1 fine-tune below. The weights are a 4.3 GB download, Apache 2.0.
+needs transformers with `cohere_asr_v2`, which the 5.27 release carries on Linux and
+Windows and the pinned git build on the Mac, plus torchaudio — on Windows that comes
+with `uv sync --extra cuda`, so a plain `uv sync` there falls back to the Cohere 1
+fine-tune below. The weights are a 4.3 GB download, Apache 2.0.
 Details and measurements are in [mds/OPEN_POINTS.md](mds/OPEN_POINTS.md), section I;
 `compare_transcripts.py` makes the spot-check report.
 
@@ -60,9 +62,10 @@ On Apple Silicon, `--speakers` uses
 through MLX (about 200 MB, no token needed). It diarizes an hour of audio in about 6 s.
 In a blind listening test over three interviews it was right more than twice as often as
 pyannote where the two disagreed, and it put half as many words under the wrong speaker.
-On Linux/NVIDIA the same checkpoint runs through Transformers on CUDA, so Nemotron is
-the default there too. Windows uses pyannote Community-1, which needs a free Hugging
-Face token and took about 2.5 min per hour of audio on the same Mac. See
+On Linux/NVIDIA and Windows/NVIDIA the same checkpoint runs through Transformers on
+CUDA, so Nemotron is the default there too. pyannote Community-1 stays as the
+fallback (anywhere without MLX or transformers 5.27); it needs a free Hugging Face
+token and took about 2.5 min per hour of audio on the same Mac. See
 [Speaker labels](#speaker-labels).
 
 ### Name flags: GLiNER, spaCy and a local LLM check
@@ -87,7 +90,7 @@ measurements; please report numbers from other machines.
 |---|---|---|
 | **Mac** (full setup with Nemotron) | Apple Silicon (M1 or newer), 16 GB unified memory | M-series Pro or Max, 24 GB or more |
 | **Linux** (full setup with Nemotron) | NVIDIA GPU with 8 GB VRAM, 16 GB RAM | NVIDIA GPU with 12 GB VRAM or more, 32 GB RAM |
-| **Windows** (pyannote instead of Nemotron) | NVIDIA GPU with 8 GB VRAM, 16 GB RAM | NVIDIA GPU with 12 GB VRAM or more, 32 GB RAM |
+| **Windows** (full setup with Nemotron) | NVIDIA GPU with 8 GB VRAM, 16 GB RAM | NVIDIA GPU with 12 GB VRAM or more, 32 GB RAM |
 | **Free disk** | 20 GB | 40 GB |
 | **LLM check** | none (skip `--llm`) | Nemotron 3.5 Bolt E4B (Mac) or another local model that fits next to the other steps |
 
@@ -114,14 +117,15 @@ Cohere 1 and pyannote. The current lock resolves:
 |---|---|---|---|
 | Mac, Apple Silicon | `cohere2` | `nemotron` (MLX) | PyPI torch (MPS) |
 | Linux, NVIDIA | `cohere2` | `nemotron` (Transformers/CUDA) | PyPI torch `+cu130`, plain `uv sync` |
-| Windows, NVIDIA | `cohere` | `pyannote` | `uv sync --extra cuda` |
-| Windows, Intel iGPU | `cohere` | `pyannote` | `uv sync --extra xpu` |
+| Windows, NVIDIA | `cohere2` | `nemotron` (Transformers/CUDA) | `uv sync --extra cuda` (also brings torchaudio) |
+| Windows, Intel iGPU | `cohere` | `nemotron` (Transformers/XPU) | `uv sync --extra xpu` |
 | Any CPU | `cohere` / `cohere2` | `pyannote`, or `nemotron` on CPU | default |
 
-Windows stays on Cohere 1 because `optimum-intel` currently pins transformers
-5.5.4. Removing those unused OpenVINO dependencies
-([mds/OPEN_POINTS.md](mds/OPEN_POINTS.md), F2) would let Windows resolve 5.27 and
-use `cohere2` + Nemotron on CUDA as well.
+All three platforms now resolve transformers 5.27 (the Mac a pinned 5.28 dev build
+tested with Cohere 2.0), so Cohere 2.0 and Nemotron are available everywhere. The
+capability check is in `capabilities.py`; up to 2026-12-10 Windows resolved
+transformers 5.5.4 and stayed on Cohere 1 + pyannote
+([mds/OPEN_POINTS.md](mds/OPEN_POINTS.md), F2).
 
 Every default can be overridden: `-e cohere2` or `-e cohere` in `transcribe.py`,
 `--diarizer nemotron|pyannote`, and `-d auto|cuda|xpu|mps|cpu`.
@@ -133,7 +137,9 @@ uv sync
 ```
 
 On Windows, add the GPU build of torch: `uv sync --extra cuda` for NVIDIA or
-`uv sync --extra xpu` for Intel (see [Installation](#installation)).
+`uv sync --extra xpu` for Intel (see [Installation](#installation)). The CUDA extra
+also installs torchaudio, which Cohere 2.0's word times need and the Intel extra
+does not have.
 
 ```bash
 uv run transcribe.py interview.mp4
@@ -155,8 +161,8 @@ interviews can go through together, so a name found in one is flagged in all. Th
 wizard pauses before flagging, because flags must match the final `.txt`: correct
 the transcript first, then run the wizard again on the `_transcript.txt` files.
 
-The same steps by hand: Cohere with speaker labels (`-e cohere2` on Mac and Linux,
-`-e cohere` on Windows), then a Word document for checking against the audio:
+The same steps by hand: Cohere 2.0 with speaker labels, then a Word document for
+checking against the audio:
 
 ```bash
 uv run transcribe.py interview.m4a -e cohere2 --speakers 2
@@ -241,25 +247,28 @@ uv sync
   git build of transformers that carries Cohere Transcribe 2.0.
 - **Linux** pulls the PyPI CUDA torch and transformers 5.27, which carries both
   `cohere_asr_v2` and `nemotron3_diarization`. `uv sync` needs no extra.
-- **Windows** pulls `openvino`, `openvino-genai`, and `optimum-intel`. PyPI torch on
-  Windows is CPU-only, so pick the GPU build with an extra:
+- **Windows** no longer pulls `openvino`, `openvino-genai` and `optimum-intel`
+  (unused since the OpenVINO path was dropped), so it resolves transformers 5.27
+  like Linux and gets `cohere2` + Nemotron. PyPI torch on Windows is CPU-only, so
+  pick the GPU build with an extra:
 
 ```bash
-# NVIDIA: torch from https://download.pytorch.org/whl/cu130
+# NVIDIA: torch and torchaudio from https://download.pytorch.org/whl/cu130
 uv sync --extra cuda
 ```
 
 ```bash
 # Intel Arc / Xe iGPU: torch from https://download.pytorch.org/whl/xpu
+# (no torchaudio there, so cohere2 is not available on XPU)
 uv sync --extra xpu
 ```
 
 The two extras cannot be combined. **`uv run` syncs too**, so a plain `uv sync` or
-`uv run` on Windows swaps torch back to the CPU-only build. Either pass the extra
-every time (`uv run --extra cuda transcribe.py ...`), or set `UV_NO_SYNC=1` once on
-that machine so `uv run` leaves the environment alone; then re-run
-`uv sync --extra cuda` yourself after pulling changes. On macOS the extras change
-nothing.
+`uv run` on Windows swaps torch back to the CPU-only build and removes torchaudio.
+Either pass the extra every time (`uv run --extra cuda transcribe.py ...`), or set
+`UV_NO_SYNC=1` once on that machine so `uv run` leaves the environment alone; then
+re-run `uv sync --extra cuda` yourself after pulling changes. On macOS the extras
+change nothing.
 
 The CUDA build of torch brings its own CUDA runtime, so the NVIDIA driver is all it
 needs. The CUDA Toolkit is only required to build whisper.cpp with CUDA (see
@@ -294,14 +303,14 @@ uv run pytest
 | | `--engine hf` (default) | `--engine cohere` | `--engine cohere2` | `--engine cpp` |
 |---|---|---|---|---|
 | Model | `Flurin17/whisper-large-v3-turbo-swiss-german` (any HF Whisper ID via `-m`) | `Flurin17/cohere-transcribe-swiss-german` | `CohereLabs/cohere-transcribe-2.0` | whisper.cpp `large-v3` (`tiny` … `turbo` via `-m`) |
-| Best for | Swiss German speech → Standard German | Swiss German speech → Standard German | Swiss-accented Standard German, verbatim (interview default on Mac and Linux) | Standard German, English, other languages |
+| Best for | Swiss German speech → Standard German | Swiss German speech → Standard German | Swiss-accented Standard German, verbatim (interview default on Mac, Linux and Windows/NVIDIA) | Standard German, English, other languages |
 | Word times | aligned from attention | estimated within each turn/chunk | from the model's aligner (10 ms head) | whisper.cpp token times |
-| Devices | MPS, CUDA, XPU, CPU | MPS, CUDA, CPU | MPS, CUDA, CPU (Mac and Linux) | Metal, CUDA, CPU |
+| Devices | MPS, CUDA, XPU, CPU | MPS, CUDA, CPU | MPS, CUDA, CPU (Mac, Linux and Windows/NVIDIA) | Metal, CUDA, CPU |
 | Speed (M4 Pro, 5 min interview) | ~21x real-time | ~22x; ~8x with `--speakers` | ~9x with `--speakers` (3 min demo) | ~12x real-time |
-| Speed (RTX 3080 Ti, CUDA, bf16) | — | ~24–26x with `--speakers` (two interviews) | — | — |
+| Speed (RTX 3080 Ti, CUDA, bf16) | — | ~24–26x with `--speakers` (two interviews) | ~27x transcribing, 1 min per 3 min demo with `--speakers` | — |
 
-On Linux, `-e cohere2 --speakers` with the default Nemotron diarizer is the interview
-pipeline (`interview.py` picks it automatically).
+On Linux and Windows/NVIDIA, `-e cohere2 --speakers` with the default Nemotron
+diarizer is the interview pipeline (`interview.py` picks it automatically).
 
 All engines share every other option:
 
@@ -434,10 +443,11 @@ GPU:
 uv run python -c "import torch; print(torch.__version__, torch.cuda.is_available(), torch.cuda.get_device_name())"
 ```
 
-The version should end in `+cu130`. `-d auto` then picks CUDA for the `hf` and
-`cohere` engines, diarization, and `translate.py`. If an NVIDIA GPU is present but
-torch has no CUDA, the scripts print a warning saying so instead of falling back to
-CPU silently. Avoid the swap back to CPU torch with:
+The version should end in `+cu130`, and `import torchaudio` should print the same
+suffix (it comes from the same index). `-d auto` then picks CUDA for the `hf`,
+`cohere` and `cohere2` engines, diarization, and `translate.py`. If an NVIDIA GPU is
+present but torch has no CUDA, the scripts print a warning saying so instead of
+falling back to CPU silently. Avoid the swap back to CPU torch with:
 
 ```powershell
 setx UV_NO_SYNC 1
@@ -447,6 +457,21 @@ Diarization prints `Diarizing ... on cuda` when it uses the GPU. Nemotron runs
 entirely on the GPU; pyannote's clustering step still runs on CPU, and Task Manager's
 default GPU graph ("3D") does not show CUDA work; switch one graph to "Cuda" or
 "Compute", or run `nvidia-smi -l 1`.
+
+**Measured on Windows/NVIDIA (2026-12-10).** RTX 3080 Ti, torch 2.14.1+cu130,
+transformers 5.27.0, torchaudio 2.11.0+cu130, bf16. On the 166 s demo interview,
+`-e cohere2 --speakers 2` gave 351 words in 16.5 s (10.6x real time) and the same
+four turns with the same two speakers as the Mac and Linux runs; Nemotron's
+intervals match the Mac's MLX run to within 10 ms. About 10 s of
+that is startup (6 s loading Cohere 2.0 from disk, 3 s the first Nemotron call);
+transcription alone was 6.1 s, or 27x real time, slightly faster than the Linux
+number. Two runs of the same command were identical. Nemotron warm takes 1.1 s
+for the demo. `-e cohere --speakers 2 --diarizer pyannote` reproduced the known
+2:36–2:54 loop, so the guards behave as documented. Name flagging (spaCy + both
+GLiNER models) loads and runs on the same machine. The word count still differs
+from the Linux record (351 against 349) although the turns do not; the suspects
+— bf16 kernels of torch 2.14 against 2.11 — and how to settle it are in
+[mds/OPEN_POINTS.md](mds/OPEN_POINTS.md), F2.
 
 **bf16 is the default on CUDA** where the GPU supports it (RTX 30xx and newer).
 The Swiss German checkpoints are stored in bf16, so the weights run unchanged with
@@ -477,7 +502,23 @@ build with the CPU wheel. Check that the build has CUDA:
 uv run python -c "import _pywhispercpp as p; print(p.whisper_print_system_info())"
 ```
 
-The output should include `CUDA`.
+The output should include `CUDA`. Both variables are machine-wide, so they also
+affect the ordinary `uv sync`: from a shell without the Visual Studio environment
+(`vcvars64.bat`) the CMake build fails with `CMAKE_C_COMPILER not set`.
+
+**To undo this** (no whisper.cpp on CUDA, keep the prebuilt CPU wheel), remove the
+variables from PowerShell — `setx VAR ""` leaves an empty entry behind, `$null`
+deletes it:
+
+```powershell
+[Environment]::SetEnvironmentVariable('GGML_CUDA', $null, 'User')
+[Environment]::SetEnvironmentVariable('UV_NO_BINARY_PACKAGE', $null, 'User')
+```
+
+Open a new terminal and run `uv sync --extra cuda --reinstall-package pywhispercpp`
+to be sure the wheel replaced the local build. Nothing else in the project depends
+on those variables — `-e hf`, `-e cohere`, `-e cohere2` and the diarizers use the
+`transformers`/torch stack.
 
 ## Intel Xe iGPU (XPU) support
 
@@ -594,7 +635,8 @@ anything. See sections B and G of [mds/OPEN_POINTS.md](mds/OPEN_POINTS.md).
 
 `--speakers N` (or `--speakers auto`) runs a local diarizer alongside any engine
 and labels every word with a speaker. On Apple Silicon that is NVIDIA Nemotron 3
-Diarization (see below); elsewhere it is pyannote Community-1. `--diarizer
+Diarization through MLX; on Linux and Windows, through Transformers on CUDA, XPU or
+CPU (see below); anywhere else it is pyannote Community-1. `--diarizer
 pyannote` or `--diarizer nemotron` picks one. Words are grouped into speaker
 turns:
 
@@ -629,18 +671,22 @@ fall outside every turn (typically the first word of a 30 s chunk, which alignme
 pins to the chunk start) take the nearest labelled word's speaker; the JSON marks
 them `inferred_speaker`.
 
-Diarization runs on CUDA or MPS. **On the Intel box it runs on CPU**; pyannote has no
-XPU path here. `-e cpp --speakers` switches whisper.cpp to word-level output.
+Diarization runs on CUDA or MPS. **On the Intel box it runs on CPU for pyannote and
+on XPU for Nemotron**; pyannote has no XPU path here. `-e cpp --speakers` switches
+whisper.cpp to word-level output.
 
-### Nemotron, the default diarizer on Apple Silicon
+### Nemotron, the default diarizer
 
 On Apple Silicon, `--speakers` uses
 [NVIDIA Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization),
 run through MLX from
 [mlx-community/Nemotron-3-Diarization](https://huggingface.co/mlx-community/Nemotron-3-Diarization)
-(about 200 MB, downloaded on first use, no token needed). Other machines keep
-pyannote: Nemotron's NVIDIA version runs through NeMo, which is not wired in here.
-To use pyannote on the Mac:
+(about 200 MB, downloaded on first use, no token needed). On Linux and Windows the
+same NVIDIA checkpoint runs through Transformers
+([`nvidia/Nemotron-3-Diarization`](https://huggingface.co/nvidia/Nemotron-3-Diarization),
+cached after the first download) on CUDA, XPU, or CPU. Machines without MLX or
+transformers 5.27 (or run with `--diarizer pyannote`) use pyannote
+Community-1, which needs `HF_TOKEN`. To use pyannote anyway:
 
 ```bash
 uv run transcribe.py interview.m4a -e cohere --speakers 2 --diarizer pyannote
@@ -1216,6 +1262,26 @@ uv run python -c "import torch; print(torch.__version__, torch.xpu.is_available(
 - Force CUDA usage: `uv run transcribe.py video.mp4 -d cuda`
 - If it still fails, fall back to CPU: `uv run transcribe.py video.mp4 -d cpu`
 
+**`-e cohere2` is rejected on Windows ("needs transformers with cohere_asr_v2 and
+torchaudio"):**
+- Run `uv sync --extra cuda`. The CUDA extra brings both torchaudio and the
+  transformers 5.27 index; a plain `uv sync` or `uv run` removes them again.
+- Check: `uv run python -c "import transformers, torchaudio; print(transformers.__version__, torchaudio.__version__)"`
+  should print `5.27.0` and a `+cu130` torchaudio.
+- `uv run interview.py` only offers Cohere 2.0 when both are present; otherwise it
+  offers the Cohere 1 fine-tune.
+
+**`uv sync` fails building pywhispercpp (`CMAKE_C_COMPILER not set`):**
+- `GGML_CUDA=1` and `UV_NO_BINARY_PACKAGE=pywhispercpp` are still set from the
+  whisper.cpp CUDA recipe, and the build needs a Visual Studio developer shell.
+- Either open one (`vcvars64.bat`) before `uv sync --extra cuda --reinstall-package
+  pywhispercpp`, or remove both variables for good:
+
+```powershell
+[Environment]::SetEnvironmentVariable('GGML_CUDA', $null, 'User')
+[Environment]::SetEnvironmentVariable('UV_NO_BINARY_PACKAGE', $null, 'User')
+```
+
 **Import errors:**
 ```bash
 uv sync
@@ -1238,18 +1304,17 @@ uv add https://github.com/explosion/spacy-models/releases/download/en_core_web_s
   - SYCL / Level Zero via `torch.xpu` for Intel Xe iGPUs
 - **Audio processing:** ffmpeg
 - **Diarization:** NVIDIA Nemotron 3 Diarization through mlx-audio on Apple
-  Silicon and through Transformers on Linux/NVIDIA, pyannote
-  speaker-diarization-community-1 on Windows; all run locally
+  Silicon and through Transformers on NVIDIA GPUs (Linux and Windows) or XPU;
+  pyannote speaker-diarization-community-1 as the fallback; all run locally
 - **Translation:** Hugging Face Transformers with direct NLLB seq2seq generation
 - **NLP processing:** spaCy with language-specific models
 - **GPU detection:** `nvidia-smi` for CUDA, `torch.xpu.is_available()` for Intel,
   system architecture check for Metal
-- **Known platform split:** the lock file resolves transformers 5.5.4 on Windows
-  (`optimum-intel` pins `<5.6`), 5.27.0 on Linux (needs `cohere_asr_v2` and
-  `nemotron3_diarization`) and the pinned git build 5.28.0.dev0 on macOS. Generation
-  behaviour can differ between minor versions, so keep fidelity comparisons within
-  one platform until this is unified — see section F2 of
-  [mds/OPEN_POINTS.md](mds/OPEN_POINTS.md).
+- **Transformers versions:** the lock file resolves 5.27.0 on Linux and Windows
+  (needs `cohere_asr_v2` and `nemotron3_diarization`) and the pinned git build
+  5.28.0.dev0 on macOS. Generation behaviour can differ between minor versions, so
+  keep fidelity comparisons within one platform until macOS moves to a release —
+  see section F2 of [mds/OPEN_POINTS.md](mds/OPEN_POINTS.md).
 
 ## License
 

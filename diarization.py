@@ -1,10 +1,10 @@
 """Speaker diarization for transcribe.py ``--speakers``.
 
 A diarizer finds who spoke when: NVIDIA Nemotron 3 Diarization through MLX on
-Apple Silicon or through Transformers on Linux/NVIDIA, pyannote Community-1
-elsewhere (``--diarizer`` picks either). Each ASR word is then assigned to the
-speaker whose turn it overlaps most, and consecutive words are merged into
-speaker turns for the txt/srt/vtt/json renderers.
+Apple Silicon or through Transformers on CUDA/XPU/CPU (Linux and Windows-NVIDIA),
+pyannote Community-1 elsewhere (``--diarizer`` picks either). Each ASR word is then
+assigned to the speaker whose turn it overlaps most, and consecutive words are
+merged into speaker turns for the txt/srt/vtt/json renderers.
 """
 
 from __future__ import annotations
@@ -378,7 +378,9 @@ def run_nemotron_transformers(
         NEMOTRON_MODEL, low_cpu_mem_usage=True
     )
     model = model.to(device)
-    if device == "cpu" and model.dtype != torch.float32:
+    # Xe-LPG (XPU) has no bf16 and CPU has no fast bf16, so widen there; CUDA's own
+    # bf16 is the checkpoint's precision (see select_device in hf_transcribe).
+    if device in {"cpu", "xpu"} and model.dtype != torch.float32:
         model = model.to(torch.float32)
     model.eval()
 

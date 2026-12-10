@@ -1,0 +1,251 @@
+{
+  "note": "Diarization only, from the Mac/MLX run of the synthetic demo (compare_setups.py, ba_testing/, gitignored). Words and turns removed; the comparison against benchmarks/cohere2-demo-windows.json is written up in mds/OPEN_POINTS.md F2.",
+  "metadata": {
+    "input_file": "demo.m4a",
+    "duration_seconds": 175.09075,
+    "setup": "nemotron",
+    "diarization_model": "mlx-community/Nemotron-3-Diarization",
+    "bridge_interjections": false,
+    "suspect_spans": []
+  },
+  "speakers": [
+    "SPEAKER_00",
+    "SPEAKER_01"
+  ],
+  "diarization": {
+    "exclusive": [
+      {
+        "start": 0.0,
+        "end": 7.92,
+        "speaker": "SPEAKER_00"
+      },
+      {
+        "start": 8.86,
+        "end": 13.24,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 13.59,
+        "end": 16.45,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 16.78,
+        "end": 25.51,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 25.86,
+        "end": 31.8,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 32.13,
+        "end": 40.36,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 40.74,
+        "end": 51.43,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 51.78,
+        "end": 58.46,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 58.800000000000004,
+        "end": 64.24,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 64.6,
+        "end": 73.23,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 73.59,
+        "end": 85.73,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 86.08,
+        "end": 92.69,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 93.06,
+        "end": 96.03,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 96.38,
+        "end": 104.10000000000001,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 104.45,
+        "end": 108.61,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 109.78,
+        "end": 120.84,
+        "speaker": "SPEAKER_00"
+      },
+      {
+        "start": 121.77,
+        "end": 123.57000000000001,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 123.89,
+        "end": 128.51,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 128.92000000000002,
+        "end": 142.94,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 143.29,
+        "end": 150.95000000000002,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 151.31,
+        "end": 158.0,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 158.38,
+        "end": 167.86,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 168.23,
+        "end": 173.9,
+        "speaker": "SPEAKER_01"
+      }
+    ],
+    "regular": [
+      {
+        "start": 0.0,
+        "end": 7.92,
+        "speaker": "SPEAKER_00"
+      },
+      {
+        "start": 109.78,
+        "end": 120.84,
+        "speaker": "SPEAKER_00"
+      },
+      {
+        "start": 8.86,
+        "end": 13.24,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 13.59,
+        "end": 16.45,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 16.78,
+        "end": 25.51,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 25.86,
+        "end": 31.8,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 32.13,
+        "end": 40.36,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 40.74,
+        "end": 51.43,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 51.78,
+        "end": 58.46,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 58.800000000000004,
+        "end": 64.24,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 64.6,
+        "end": 73.23,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 73.59,
+        "end": 85.73,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 86.08,
+        "end": 92.69,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 93.06,
+        "end": 96.03,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 96.38,
+        "end": 104.10000000000001,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 104.45,
+        "end": 108.61,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 121.77,
+        "end": 123.57000000000001,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 123.89,
+        "end": 128.51,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 128.92000000000002,
+        "end": 142.94,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 143.29,
+        "end": 150.95000000000002,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 151.31,
+        "end": 158.0,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 158.38,
+        "end": 167.86,
+        "speaker": "SPEAKER_01"
+      },
+      {
+        "start": 168.23,
+        "end": 173.9,
+        "speaker": "SPEAKER_01"
+      }
+    ]
+  }
+}

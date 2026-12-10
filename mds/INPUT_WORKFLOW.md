@@ -16,21 +16,23 @@ On Linux the PyPI torch wheel already carries CUDA; no extra is needed. Nemotron
 Diarization then runs through Transformers on the GPU and needs no Hugging Face
 token.
 
-On Windows a plain `uv sync` or `uv run` installs CPU-only torch (`torch 2.11.0+cpu`),
-and Cohere and diarization then run on CPU. After `uv sync --extra cuda`, set
-`UV_NO_SYNC=1` once (`setx UV_NO_SYNC 1`, new terminal) so the plain `uv run`
-commands below keep the CUDA build, or write them as `uv run --extra cuda ...`.
-The LLM check is unaffected either way: it runs in the Strata or Ollama server,
-not in this project's torch.
+On Windows a plain `uv sync` or `uv run` installs CPU-only torch (`torch 2.11.0+cpu`)
+and drops torchaudio, and Cohere 2.0, Cohere 1 and diarization then run on CPU.
+After `uv sync --extra cuda`, set `UV_NO_SYNC=1` once (`setx UV_NO_SYNC 1`, new
+terminal) so the plain `uv run` commands below keep the CUDA build, or write them
+as `uv run --extra cuda ...`. The LLM check is unaffected either way: it runs in
+the Strata or Ollama server, not in this project's torch.
 
-On Windows the default diarizer is pyannote Community-1, which needs:
+On Windows and Linux the default diarizer is Nemotron 3 Diarization (through
+Transformers, no token). pyannote Community-1 is the fallback and needs:
 
 1. Accept the access conditions at
    [pyannote/speaker-diarization-community-1](https://huggingface.co/pyannote/speaker-diarization-community-1).
 2. Create a read token at <https://huggingface.co/settings/tokens>.
 3. Export it (`HF_TOKEN`, kept in the untracked `.env`). Never commit it.
 
-On macOS and Linux the default is Nemotron 3 Diarization, which needs no token.
+On macOS the default is also Nemotron 3 Diarization, through MLX; it needs no
+token either.
 
 Cohere Transcribe downloads ~4.1 GB on first use (CC BY-NC 4.0). The LLM check
 needs the Strata server running with `swift-iq2_xs` in `~/.pi/agent/models.json`
@@ -44,7 +46,7 @@ uv run transcribe.py input/interview_B.m4a -e cohere2 --speakers 2
 ```
 
 Writes `input/interview_A_transcript.txt` and `input/interview_B_transcript.txt` next
-to the audio. Speakers come straight from pyannote, one timestamped line per turn:
+to the audio. Speakers come straight from Nemotron, one timestamped line per turn:
 
 ```
 [00:01:04.640 --> 00:01:06.620] SPEAKER_00: Nein, alles klar,

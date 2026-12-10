@@ -756,9 +756,12 @@ def main():
         if language is None:
             parser.error(f"--engine {args.engine} needs -l (e.g. -l de)")
         if args.engine == "cohere2" and not capabilities.can_run_cohere2():
+            hint = (
+                "uv sync --extra cuda" if sys.platform == "win32" else "uv sync"
+            )
             parser.error(
                 "--engine cohere2 needs transformers with cohere_asr_v2 and "
-                "torchaudio; run `uv sync` or use -e cohere"
+                f"torchaudio; run `{hint}` or use -e cohere"
             )
         model = args.model or (COHERE2_MODEL if args.engine == "cohere2" else COHERE_MODEL)
         if args.engine == "cohere2" and not diarize:
