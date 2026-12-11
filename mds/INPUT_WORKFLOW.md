@@ -60,8 +60,9 @@ explicitly for other languages. `-e cohere` still works on any platform; `-e coh
 needs transformers with `cohere_asr_v2` and torchaudio, which macOS and Linux get from
 `uv sync` and Windows from `uv sync --extra cuda`.
 
-Check the transcript against the audio now — flagging points at character positions in
-the `.txt`, so the text must be final before step 2.
+Correct the text either in Word after step 3, together with the de-identification, or
+here in the `.txt`. Edits to the `.txt` must be finished before step 2, because the
+flags point at character positions in it.
 
 ## 2. Flag names for de-identification
 

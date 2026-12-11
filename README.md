@@ -14,11 +14,11 @@ runs on the machine the audio is on: no audio or transcript leaves it.
   [NVIDIA Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization)
   (no account needed) or pyannote Community-1. With Cohere, every speaker turn is
   transcribed on its own, so the text follows the speakers.
-- **A Word document** for checking against the audio: speaker names in colour and a
-  small start time on every turn, which Word can hide once the text is checked.
+- **A Word document** to correct against the audio and anonymize in one pass: speaker
+  names in colour and a small start time on every turn, which Word can hide at the end.
 - **Name flags for de-identification:** two GLiNER models and spaCy find persons,
   places and organizations, and an optional local LLM drops flags that are not names.
-  The Word document highlights what remains for a reviewer to anonymize.
+  The Word document highlights what remains.
 - **Warnings instead of silent errors:** with Cohere, runaway decoding (repetition
   loops, implausibly dense text) is detected, listed after the run, and can be marked in the
   Word document.
@@ -38,8 +38,7 @@ flowchart TD
     end
 
     S --> TXT["Transcript .txt<br/>timestamped speaker turns<br/>(also srt, vtt, json)"]
-    TXT --> COR(["Correct the .txt against the audio"])
-    COR --> F
+    TXT --> F
 
     subgraph N ["deid_flag.py"]
         F["Find names<br/>GLiNER × 2 + spaCy"] --> LLM["Optional: a local LLM<br/>drops flags that are not names"]
@@ -47,7 +46,7 @@ flowchart TD
 
     LLM --> J["Flags .flags.json"]
     J --> DOC["Word document with names highlighted<br/>(transcript_to_docx.py --flags)"]
-    DOC --> R(["A reviewer anonymizes"])
+    DOC --> R(["In Word: correct against the audio<br/>and anonymize, in one pass"])
 ```
 
 The chart shows the interview setup, which the wizard picks wherever Cohere 2.0 can
@@ -55,13 +54,14 @@ run, and the Cohere 1 fine-tune elsewhere. `transcribe.py` without `-e` uses the
 Swiss German Whisper fine-tune instead; Whisper transcribes the whole recording and
 its words are then matched to the speakers.
 
-`interview.py` walks through the chart. It transcribes, shows each speaker's first lines so
-you can name them, and then asks whether to flag names now. Flags point at character
-positions in the `.txt`, so the usual route is to stop there, correct the transcript,
-and run the wizard again on the corrected `_transcript.txt` files. Several interviews
-can go through together, so a name found in one is flagged in all. A Word document
-without flags, for listening and correcting in Word, is one `transcript_to_docx.py`
-call away.
+`interview.py` walks through the chart. It transcribes, shows each speaker's first
+lines so you can name them, flags names and writes the Word document. Several
+interviews can go through together, so a name found in one is flagged in all.
+
+Correcting and anonymizing then happen together in Word, with the recording playing.
+If you would rather correct the text first, answer no when the wizard asks whether to
+flag names now, edit the `.txt`, and run the wizard again on it. Both routes are
+described in [docs/review.md](docs/review.md).
 
 ![The wizard showing each speaker's first lines and asking for their names](demo/screenshots/3_sprecher.png)
 

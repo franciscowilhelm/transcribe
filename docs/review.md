@@ -20,8 +20,8 @@ Result: `interview_transcript.docx`. Speaker labels are numbered by first appear
 so check in the `.txt` who `SPEAKER_00` is before naming. After the text is checked
 against the audio, hide the `Transcript Timestamp` style in Word (see "Word document").
 
-To prepare de-identification, flag the names first and build the document with them
-highlighted (see "Flagging names for de-identification"):
+To correct and de-identify in one pass, flag the names first and build the document with
+them highlighted (see "Flagging names for de-identification"):
 
 ```bash
 # Step 2 instead: flag names, then the Word document with highlights
@@ -29,9 +29,19 @@ uv run deid_flag.py interview_transcript.txt --llm swift-iq2_xs
 uv run transcript_to_docx.py interview_transcript.txt --flags interview_transcript.flags.json --speaker-name SPEAKER_00=Interviewerin --speaker-name SPEAKER_01=Befragte
 ```
 
-Correct the transcript text before flagging: the flags point at character
-positions, so `transcript_to_docx.py` refuses a `.flags.json` from an older version
-of the `.txt`.
+### Where to correct the text
+
+- **In Word, together with the de-identification** (the default in `interview.py`).
+  Flag the raw transcript, then correct the text and replace the highlighted names in
+  the `.docx` while listening. The flags come from the uncorrected text, so a name the
+  transcription garbled may not be highlighted: watch for names while listening too.
+  Do not rebuild the document from the `.txt` afterwards, because that discards the
+  edits made in Word.
+- **In the `.txt`, before flagging.** The flags are then computed on the corrected
+  text, and a later rebuild of the Word document keeps the corrections. Finish the text
+  first: flags point at character positions, so `transcript_to_docx.py` refuses a
+  `.flags.json` from an older version of the `.txt`. In the wizard, answer no to "Flag
+  names now?" and run it again on the corrected `_transcript.txt`.
 
 ## Word document
 
