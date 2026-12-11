@@ -19,8 +19,8 @@ runs on the machine the audio is on: no audio or transcript leaves it.
 - **Name flags for de-identification:** two GLiNER models and spaCy find persons,
   places and organizations, and an optional local LLM drops flags that are not names.
   The Word document highlights what remains for a reviewer to anonymize.
-- **Warnings instead of silent errors:** runaway decoding (repetition loops,
-  implausibly dense text) is detected, listed after the run, and can be marked in the
+- **Warnings instead of silent errors:** with Cohere, runaway decoding (repetition
+  loops, implausibly dense text) is detected, listed after the run, and can be marked in the
   Word document.
 - **An interactive wizard** (`interview.py`) runs all of it for one or several
   interviews and asks for the speaker names along the way.
@@ -33,8 +33,8 @@ runs on the machine the audio is on: no audio or transcript leaves it.
 flowchart TD
     A["Audio or video<br/>(m4a, mp3, wav, mp4, …)"] --> D
 
-    subgraph T ["transcribe.py --speakers"]
-        D["Who speaks when<br/>Nemotron 3 Diarization (default) or pyannote"] --> S["Speech to text, turn by turn<br/>Cohere Transcribe 2.0 (default),<br/>Cohere 1 or Whisper Swiss German fine-tunes"]
+    subgraph T ["transcribe.py -e cohere2 --speakers"]
+        D["Who speaks when<br/>Nemotron 3 Diarization (default) or pyannote"] --> S["Speech to text, turn by turn<br/>Cohere Transcribe 2.0"]
     end
 
     S --> TXT["Transcript .txt<br/>timestamped speaker turns<br/>(also srt, vtt, json)"]
@@ -50,7 +50,12 @@ flowchart TD
     DOC --> R(["A reviewer anonymizes"])
 ```
 
-`interview.py` walks through this. It transcribes, shows each speaker's first lines so
+The chart shows the interview setup, which the wizard picks wherever Cohere 2.0 can
+run, and the Cohere 1 fine-tune elsewhere. `transcribe.py` without `-e` uses the
+Swiss German Whisper fine-tune instead; Whisper transcribes the whole recording and
+its words are then matched to the speakers.
+
+`interview.py` walks through the chart. It transcribes, shows each speaker's first lines so
 you can name them, and then asks whether to flag names now. Flags point at character
 positions in the `.txt`, so the usual route is to stop there, correct the transcript,
 and run the wizard again on the corrected `_transcript.txt` files. Several interviews
@@ -117,7 +122,7 @@ need about 20 GB of disk. Details, GPU notes and troubleshooting are in
 | Script | What it does |
 |---|---|
 | `interview.py` | The wizard: transcription, name flags and Word documents in one go |
-| `transcribe.py` | Transcription, with speaker labels (`--speakers`) |
+| `transcribe.py` | Transcription, optionally with speaker labels (`--speakers`); `-e` picks the engine, Whisper by default |
 | `deid_flag.py` | Flags persons, places and organizations for de-identification |
 | `transcript_to_docx.py` | Speaker-labelled transcript to a Word document |
 | `extract_speaker.py` | One speaker's turns from Word documents, as a table |
